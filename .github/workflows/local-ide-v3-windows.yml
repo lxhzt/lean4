@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: local-ide-v3-windows-\${{ github.ref }}
+  group: local-ide-v3-windows-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
@@ -17,7 +17,7 @@ jobs:
     timeout-minutes: 120
     env:
       LEAN_VERSION: v4.36.0
-      GH_TOKEN: \${{ github.token }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -129,7 +129,7 @@ jobs:
           name: LocalLeanIDE-v3-Windows-x64
           compression-level: 0
           path: |
-            \${{ runner.temp }}/LocalLeanIDE-v3.exe
-            \${{ runner.temp }}/Mathlib-v4.36.0-Windows-x64.zip
-            \${{ runner.temp }}/v3-selftest.json
+            ${{ runner.temp }}/LocalLeanIDE-v3.exe
+            ${{ runner.temp }}/Mathlib-v4.36.0-Windows-x64.zip
+            ${{ runner.temp }}/v3-selftest.json
           if-no-files-found: error
