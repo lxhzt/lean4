@@ -65,8 +65,16 @@ jobs:
           Set-Location $env:MATHLIB_ROOT
           & "$env:LEAN_RUNTIME/bin/lake.exe" exe cache get
           if ($LASTEXITCODE -ne 0) { throw 'Mathlib cache retrieval failed' }
+          # The downloaded cache alone is not a complete Windows module-system
+          # distribution: rebuild the full Mathlib target so required private
+          # sidecar artifacts (.olean.private) are materialized as well.
+          & "$env:LEAN_RUNTIME/bin/lake.exe" build Mathlib
+          if ($LASTEXITCODE -ne 0) { throw 'Full Mathlib build failed' }
           & "$env:LEAN_RUNTIME/bin/lake.exe" build Cli
           if ($LASTEXITCODE -ne 0) { throw 'Cli build failed' }
+          Set-Content -Path "$env:RUNNER_TEMP/MathlibSmoke.lean" -Value "import Mathlib" -Encoding utf8
+          & "$env:LEAN_RUNTIME/bin/lake.exe" env lean "$env:RUNNER_TEMP/MathlibSmoke.lean"
+          if ($LASTEXITCODE -ne 0) { throw 'Standalone Mathlib import smoke test failed' }
           if (Test-Path $env:MATHLIB_CACHE_DIR) {
             Remove-Item -Recurse -Force $env:MATHLIB_CACHE_DIR
           }
