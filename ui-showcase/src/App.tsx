@@ -340,6 +340,12 @@ export function App() {
               onClick={() => { setBottomOpen(true); setBottomPanel("output"); }}>
               Output
             </Button>
+            <Tooltip content="Show or hide proof inspector" relationship="label">
+              <Button appearance="subtle" size="small" icon={<Glyph name="book" />}
+                onClick={() => setInspectorOpen((value) => !value)}>
+                {inspectorOpen ? "Hide inspector" : "Inspector"}
+              </Button>
+            </Tooltip>
           </div>
           <div className="command-spacer" />
           <Badge appearance="outline" color="warning" size="small">Lean backend not connected</Badge>
