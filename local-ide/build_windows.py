@@ -42,6 +42,12 @@ def main():
             staged.mkdir()
             shutil.copytree(Path(args.runtime).resolve(), staged / "lean", copy_function=link_or_copy)
             stage_mathlib(args.mathlib, staged / "mathlib")
+            required_sidecar = Path(args.mathlib) / ".lake" / "build" / "lib" / "lean" / "Mathlib" / "LinearAlgebra" / "Eigenspace" / "Charpoly.olean.private"
+            staged_sidecar = staged / "mathlib" / "mathlib" / "lib" / "lean" / "Mathlib" / "LinearAlgebra" / "Eigenspace" / "Charpoly.olean.private"
+            if not required_sidecar.is_file():
+                raise RuntimeError("Required source private module artifact missing: " + str(required_sidecar))
+            if not staged_sidecar.is_file() or staged_sidecar.stat().st_size != required_sidecar.stat().st_size:
+                raise RuntimeError("Required private module artifact missing or truncated after staging: " + str(staged_sidecar))
             runtime = LeanRuntime(staged / "lean")
             metadata = check(runtime)
             (staged / "version.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
