@@ -42,6 +42,13 @@ def stage_mathlib(source, destination):
         shutil.copytree(path, target / "source", ignore=shutil.ignore_patterns(
             ".git", ".lake", "node_modules", "__pycache__"), copy_function=link_or_copy)
         shutil.copytree(library, target / "lib", copy_function=link_or_copy)
+        source_private = {p.relative_to(library).as_posix() for p in library.rglob("*.olean.private")}
+        staged_private = {p.relative_to(target / "lib").as_posix() for p in (target / "lib").rglob("*.olean.private")}
+        if source_private != staged_private:
+            missing = sorted(source_private - staged_private)
+            extra = sorted(staged_private - source_private)
+            raise RuntimeError("Private OLean staging mismatch for " + name +
+                               ": missing=" + repr(missing[:10]) + ", extra=" + repr(extra[:10]))
         entries.append({"name": name, "revision": revision,
                         "lib": name + "/lib/lean", "src": name + "/source"})
     math = destination / manifest["name"]
@@ -57,6 +64,7 @@ def stage_mathlib(source, destination):
         raise RuntimeError("Incomplete Mathlib: " + str(len(missing)) + " modules: " + repr(missing[:20]))
     (destination / "manifest.json").write_text(json.dumps({
         "toolchain": version, "packages": entries, "mathlib_modules": len(sources),
+        "olean_private_files": sum(len(list((destination / p["name"] / "lib").rglob("*.olean.private"))) for p in entries),
         "lake_manifest": manifest,
     }, indent=2), encoding="utf-8")
 
