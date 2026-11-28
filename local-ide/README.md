@@ -1,141 +1,94 @@
-# Local Lean IDE (Windows standalone build candidate)
+# University mathematics proof checker — v2 candidate
 
-Standalone Tk desktop editor with a private, replaceable Lean 4 distribution.
-No modifications to Lean's compiler, kernel, Lake or language server.
+This branch is independent of v1. The intended release is one Windows x64
+EXE with private Lean 4 v4.36.0, Mathlib v4.36.0 and every dependency
+locked in Mathlib's manifest. No separately installed Lean, Elan, Python
+or VS Code should be needed.
 
-## Distribution layout
+## Build
 
-    LocalLeanIDE/
-      main.py
-      lean_backend.py
-      lsp.py
-      runtime.py
-      examples/
-      runtime/
-        version.json
-        lean/
-          bin/       lean, lake and required native libraries/tools
-          lib/       compiled standard library and runtime libraries
-          src/       standard library sources when supplied
-          ...        remaining toolchain files and licenses
+The separate Windows v2 workflow retrieves the pinned release and Mathlib
+cache and runs a real proof suite before publishing an artifact. The
+runtime bundle contains all Mathlib source modules and their corresponding
+compiled .olean files, all staged dependency sources and library artifacts,
+including module sidecars and licenses. Packaging fails if a Mathlib
+module is missing. Cache and package completeness still require real
+build verification. ProofWidgets rendering and online search are not
+implemented by this GUI.
 
-The application always launches absolute paths inside runtime/lean.
-It does not fall back to PATH, Elan, or a separately installed Lean.
-A missing or incomplete runtime produces an explicit startup error.
-Only the packaging machine needs an existing complete Lean distribution.
-The source-mode prototype requires Python 3.10+ with Tk. The Windows EXE build embeds Python/Tk and Lean; target users should not install them separately.
+For local build, prepare the complete Windows Lean distribution and
+Mathlib v4.36.0 checkout using that exact toolchain, with the full cache
+populated. Use a Windows x64 MSVC developer prompt, Python 3.12 with Tk,
+and PyInstaller 6.19.0 (build-time dependencies only).
 
-## Windows x64 EXE (release target)
+    python -m unittest discover -s local-ide -v
+    python local-ide/build_windows.py --runtime D:\Lean --mathlib D:\Mathlib --output LocalLeanIDE-v2.exe
 
-The workflow .github/workflows/local-ide-windows.yml runs Windows builds
-on the local-ide branch, with pinned upstream Lean v4.36.0 and
-PyInstaller. It uses the full upstream Windows release rather than
-building this fork's development branch. It builds one LocalLeanIDE.exe
-that extracts a private runtime automatically on launch; no Python,
-Lean, Elan or Lake installation is expected on the user's machine.
-The EXE is unsigned. Windows SmartScreen and endpoint security policies
-may warn or block it.
+The outer native launcher is statically linked to the C++ runtime; the
+small embedded frontend is frozen with Python and Tk. Large Mathlib and
+Lean files live in a ZIP64 overlay, avoiding the size limits of a single
+PyInstaller archive. On launch the program extracts the payload into a
+temporary folder, uses private absolute executable paths, and attempts
+cleanup on exit. Disk requirements, Windows loader support for a large
+overlay, antivirus warnings, cold-start time, and artifact size must be
+verified; persistent runtime caching is future work.
 
-From a Windows x64 build machine, after installing Python 3.12/Tk and
-PyInstaller 6.19.0 and extracting a complete Windows Lean distribution:
+## Proof checking
 
-    python local-ide/build_windows.py --runtime "D:\Lean\lean-4.36.0-windows" --output LocalLeanIDE.exe
+Paste a complete Lean source or open a file. New documents start with
+import Mathlib. Click Verify (F5) to compile the snapshot into a temporary
+module and run a separate audit invocation, which collects transitive axiom
+dependencies for named theorem declarations found in that module.
 
-The workflow requires unit tests, a bundled Lean CLI smoke test, and
-an executable self-test with a restricted PATH and invalid inherited
-Lean environment settings. It tests actual Tk construction, Lean LSP
-initialization, goal queries and diagnostics. Only after success does it
-upload the EXE and selftest.json as an Actions artifact.
+- Passed: each reported theorem has only allowed standard axioms.
+- Incomplete: any reported theorem depends on sorryAx (including indirect
+  dependence and admit).
+- Extra axioms: any reported theorem uses axioms outside propext,
+  Classical.choice, Quot.sound.
+- Failed: source elaboration failed; timeout and cancellation are distinct.
+- No theorem: no auditable named theorem, e.g. only #check or example.
+- Audit error: no pass may be claimed.
 
-A hosted Windows Server runner is NOT a clean Windows 10/11 desktop
-compatibility certification. A release requires testing the same EXE
-on offline, ordinary-user Windows 10 x64 and Windows 11 x64 VMs without
-Lean/Python/Elan installed. ARM64 and x86 are not certified. No completed
-Windows build or VM certification is claimed in this source tree.
+A report is invalidated on edit. Audit checks statements as formalized,
+not whether they faithfully translate the original mathematics question.
+Anonymous examples and hidden declarations are not certified; use named
+theorems for assessment. Arbitrary user-defined axioms are allowed by Lean
+but are not accepted by the standard teaching policy when used by a
+reported theorem.
 
-## Build the source-mode bundle
+## Security / release blocker
 
-On the local-ide branch, package a complete native Lean distribution
-(extracted release or fully built and prepared toolchain):
-
-    python local-ide/bundle.py --runtime "D:\Lean\lean-4.x.x-windows"
-
-The argument is the directory containing bin and lib, not the bin
-directory itself. Use a distribution matching the target OS and CPU.
-For a build from this fork, see doc/make/index.md and doc/make/msys2.md.
-The generic release build produces build/release/stage1. If using stage1
-on Windows, supply all required DLLs and compiler tools as described in
-the Windows build guide before packaging. A release distribution is
-usually easier to package than a development build.
-
-The bundler copies the whole toolchain (not merely lean.exe), copies
-the IDE and examples, records actual Lean/Lake versions, and runs
-lean --version, lake --version and a small proof importing Lean in
-an isolated temporary directory. It refuses to overwrite an existing
-output. The default output is local-ide/dist/LocalLeanIDE. A custom
-output can be set with --output.
-
-## Run the packaged IDE
-
-    cd local-ide/dist/LocalLeanIDE
-    python main.py examples/Basic.lean
-
-On Windows use py instead of python if needed. No Lean installation or
-Elan is needed on the target machine. The "Runtime info" button shows
-the bundled runtime directory. "Restart Lean" restarts the same private
-runtime and preserves the current buffer.
-
-## Update Lean
-
-Close the IDE, create a new bundle from a newer complete distribution,
-and test it before replacing the old folder. Alternatively, replace the
-entire runtime/lean folder, not just its executables; version.json is
-generated by the bundler, so re-bundling is preferred. Never mix standard
-library .olean files from different versions.
-
-The runtime chooses the executable and environment, the adapter owns
-Lean-specific LSP behavior, and the transport knows only JSON-RPC.
-The UI uses a stable adapter interface. If future versions change the
-protocol, modify lean_backend.py without rewriting the GUI.
+Lean can execute arbitrary metaprograms and access files/network as the
+current user. The verification worker uses temporary files, a Windows
+Job Object memory cap, timeout and cancellation. That is resource
+management, not a security sandbox. Opening a document does not execute
+it. Verification and optional live mode require explicit trust.
+Do not run hostile or untrusted code; a genuine OS isolation boundary,
+including filesystem and network restrictions, is required before this
+can be certified for automatic grading of untrusted submissions.
 
 ## Architecture
 
-    main.py         Tk user interface and document lifecycle
-    lean_backend.py Lean-specific LSP adapter
-    runtime.py      bundled toolchain location and process environment
-    lsp.py          generic JSON-RPC stdio transport
-    bundle.py       build portable distribution and validate the runtime
+main.py: Chinese teaching GUI; proof_check.py: compile and audit;
+runtime.py: private runtime and dependency paths; lean_backend.py:
+interactive LSP adapter; lsp.py: JSON-RPC; process_limits.py: worker
+controls; mathlib_bundle.py: locked library staging; payload.py:
+embedded runtime loading; launcher.cpp: native launcher; build_windows.py:
+single-file packaging; teaching_cases.py: real proof acceptance tests.
 
-The adapter exposes change, saved, goal, poll and close methods and emits
-ready, diagnostics, goal, progress, log, error and exit events.
-It sends incremental ranged changes, uses UTF-16 positions and cancels
-stale goal requests. The proof panel uses $/lean/plainGoal.
+The default teaching environment uses direct Lean, not an arbitrary
+project's Lake build scripts. Single-file submissions and internal
+definitions are supported by design. Arbitrary multi-file Lake projects,
+completion, highlighting, Unicode shortcuts, offline theorem search,
+rich widgets, and AI integration remain future work. The Mathlib
+dependency set includes LeanSearchClient but online search itself is
+not an offline capability.
 
-## Lake and Mathlib
+## Release gates
 
-Files inside a Lake project use the bundled lake serve; otherwise the
-IDE uses bundled lean --server. The project's lean-toolchain version
-must match the bundled runtime; it will not automatically switch Lean.
-Mathlib and other project dependencies are not bundled by default.
-They need compatible compiled artifacts, and Lake builds may require
-git, native compiler tools, or network access depending on the project.
-Use trusted projects: elaboration and build scripts can execute code.
-This is runtime selection, not a security sandbox or offline guarantee.
-
-## Tests
-
-    python -m unittest discover -s local-ide -v
-
-Tests cover framing, UTF-16 positions, project discovery, runtime
-resolution and environment selection, incremental document sync, and
-stale responses using fake transports. Packaging adds a real Lean smoke
-test; the IDE itself still needs manual GUI/LSP integration testing.
-
-## Scope
-
-Single-document editor, live diagnostics and plain proof goals, logs,
-file management and restart. Syntax highlighting, completion, tabs,
-Unicode shortcuts, rich widgets and a native installer are future work.
-Native binary bundles are not committed to Git. Build the EXE with
-build_windows.py or use the source-mode bundle.py. No live Lean or GUI
-test was run in the authoring environment.
+Unit tests, complete Mathlib staging, CLI import smoke test, real classroom
+proofs, packaged EXE startup, Tk and LSP diagnostics, and axiom audit must
+pass before upload. Hosted Windows testing is not a clean offline Windows
+10/11 desktop certification. Verify both on ordinary-user machines with
+no development tools before distributing. ARM64/x86 are not certified.
+This source commit is not a verified executable.
