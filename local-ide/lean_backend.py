@@ -2,6 +2,8 @@
 import os
 from pathlib import Path
 import queue
+import threading
+import time
 
 from lsp import Transport
 
@@ -176,7 +178,33 @@ class LeanBackend:
         if self.closed:
             return
         self.closed = True
-        # On document/toolchain switch, close the process rather than reusing its state.
-        self.pending.clear()
+        if not self.ready:
+            self.pending.clear()
+            self.transport.close()
+            return
+        self.cancel_goal()
+        self.notify("textDocument/didClose", {"textDocument": {"uri": self.uri}})
+        self.next_id += 1
+        shutdown_id = self.next_id
+        self._send(id=shutdown_id, method="shutdown", params=None)
         self.ready = False
-        self.transport.close()
+        self.pending.clear()
+
+        def finish():
+            deadline = time.monotonic() + 2
+            graceful = False
+            while time.monotonic() < deadline:
+                try:
+                    kind, msg = self.transport.events.get(timeout=max(0, deadline - time.monotonic()))
+                except queue.Empty:
+                    break
+                if kind == "exit":
+                    break
+                if kind == "message" and msg.get("id") == shutdown_id and "method" not in msg:
+                    if "error" not in msg:
+                        self.notify("exit", None)
+                        graceful = True
+                    break
+            self.transport.close(graceful=graceful)
+
+        threading.Thread(target=finish, daemon=False).start()
