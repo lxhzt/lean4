@@ -332,8 +332,7 @@ class IDE:
                 self.status.set("Lean communication error; see log")
 
     def start_verify(self):
-        if self.audit_cancel is not None:
-            self.audit_cancel.set()
+        self.cancel_verify()
         if not messagebox.askyesno("验证可信代码", "Lean 可以执行任意元程序。当前资源限制不是安全沙箱，请仅验证可信代码。继续？"):
             return
         self.stop()
@@ -399,14 +398,27 @@ def main():
     parser = argparse.ArgumentParser(description="Local Lean IDE")
     parser.add_argument("file", nargs="?")
     parser.add_argument("--self-test", metavar="REPORT", help=argparse.SUPPRESS)
+    parser.add_argument("--payload", help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if args.self_test:
-        from selftest import run
-        raise SystemExit(run(args.self_test, IDE))
-    root = tk.Tk()
-    IDE(root, args.file)
-    root.mainloop()
+    payload = None
+    try:
+        if args.payload:
+            from payload import load_payload
+            payload = load_payload(args.payload)
+        if args.self_test:
+            from selftest import run
+            return run(args.self_test, IDE)
+        root = tk.Tk()
+        IDE(root, args.file)
+        root.mainloop()
+        return 0
+    except Exception as exc:
+        messagebox.showerror("启动失败", str(exc))
+        return 1
+    finally:
+        if payload is not None:
+            payload.cleanup()
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
