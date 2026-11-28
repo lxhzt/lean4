@@ -400,11 +400,12 @@ def main():
     parser.add_argument("--self-test", metavar="REPORT", help=argparse.SUPPRESS)
     parser.add_argument("--payload", help=argparse.SUPPRESS)
     args = parser.parse_args()
-    payload = None
     try:
         if args.payload:
             from payload import load_payload
-            payload = load_payload(args.payload)
+            # The runtime is installed once into a persistent data directory.
+            # It is intentionally not removed when the GUI exits.
+            load_payload(args.payload, show_progress=not bool(args.self_test))
         if args.self_test:
             from selftest import run
             return run(args.self_test, IDE)
@@ -415,9 +416,6 @@ def main():
     except Exception as exc:
         messagebox.showerror("启动失败", str(exc))
         return 1
-    finally:
-        if payload is not None:
-            payload.cleanup()
 
 
 if __name__ == "__main__":
