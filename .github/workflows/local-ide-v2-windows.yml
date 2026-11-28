@@ -78,13 +78,17 @@ jobs:
           Write-Host "Charpoly private sidecar size: $((Get-Item $sidecar).Length) bytes"
           & "$env:LEAN_RUNTIME/bin/lake.exe" build Cli
           if ($LASTEXITCODE -ne 0) { throw 'Cli build failed' }
-          Set-Content -Path "$env:RUNNER_TEMP/MathlibSmoke.lean" -Value "import Mathlib" -Encoding utf8
-          & "$env:LEAN_RUNTIME/bin/lake.exe" env lean -o "$env:RUNNER_TEMP/MathlibSmoke.olean" "$env:RUNNER_TEMP/MathlibSmoke.lean"
+          # Lake requires source files passed to 'lake env' to be inside the workspace.
+          $smoke = Join-Path $env:MATHLIB_ROOT '.lake/MathlibSmoke.lean'
+          $smokeOlean = Join-Path $env:MATHLIB_ROOT '.lake/MathlibSmoke.olean'
+          Set-Content -Path $smoke -Value "import Mathlib" -Encoding utf8
+          & "$env:LEAN_RUNTIME/bin/lake.exe" env lean -o $smokeOlean $smoke
           if ($LASTEXITCODE -ne 0) { throw 'Standalone Mathlib import smoke test failed' }
+          Remove-Item $smoke, $smokeOlean -Force
           if (Test-Path $env:MATHLIB_CACHE_DIR) {
             Remove-Item -Recurse -Force $env:MATHLIB_CACHE_DIR
           }
-      - name: Build single EXE with full Mathlib
+      - name: Build standalone EXE plus separate Mathlib data archive
         shell: pwsh
         run: |
           python -m pip install pyinstaller==6.19.0
@@ -114,5 +118,6 @@ jobs:
           compression-level: 0
           path: |
             ${{ runner.temp }}/LocalLeanIDE-v2.exe
+            ${{ runner.temp }}/Mathlib-v4.36.0-Windows-x64.zip
             ${{ runner.temp }}/v2-selftest.json
           if-no-files-found: error
