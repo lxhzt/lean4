@@ -10,7 +10,7 @@ import tempfile
 import zipfile
 import json
 
-from mathlib_bundle import stage_mathlib
+from mathlib_bundle import stage_mathlib, link_or_copy
 from runtime import LeanRuntime
 from bundle import check
 from proof_check import verify
@@ -40,7 +40,7 @@ def main():
             folder = Path(folder)
             staged = folder / "runtime"
             staged.mkdir()
-            shutil.copytree(Path(args.runtime).resolve(), staged / "lean")
+            shutil.copytree(Path(args.runtime).resolve(), staged / "lean", copy_function=link_or_copy)
             stage_mathlib(args.mathlib, staged / "mathlib")
             runtime = LeanRuntime(staged / "lean")
             metadata = check(runtime)
