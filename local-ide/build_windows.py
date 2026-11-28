@@ -165,8 +165,8 @@ def main():
                     raise RuntimeError("Embedded runtime manifest missing")
 
             mathlib_partial.rename(mathlib_final)
-            published_mathlib = True
             partial.rename(output)
+            published_mathlib = True
 
         print("Built", output, output.stat().st_size, "bytes")
         print("Mathlib data:", mathlib_final, mathlib_final.stat().st_size, "bytes")
