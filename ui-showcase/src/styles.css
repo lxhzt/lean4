@@ -48,6 +48,7 @@ button, input { font: inherit; }
   --green: #16845e;
   --amber: #a56a10;
 }
+.menubar, .titlebar-right { -webkit-app-region: no-drag; }
 .titlebar {
   height: 42px;
   flex: 0 0 42px;
