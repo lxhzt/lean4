@@ -149,6 +149,9 @@ def _metadata_from_executable(executable):
     filename = metadata.get("filename")
     if not isinstance(filename, str) or Path(filename).name != filename:
         raise ValueError("Invalid Mathlib bundle filename")
+    digest = metadata.get("mathlib_archive_sha256")
+    if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest.lower()):
+        raise ValueError("Invalid Mathlib archive checksum in EXE")
     return metadata
 
 
@@ -210,11 +213,16 @@ def load_payload(executable, show_progress=True):
     # An incomplete install can be discarded; a complete older version is kept
     # until the new version has been staged and validated.
     stage = runtimes / (metadata["bundle_id"] + ".installing-" + str(os.getpid()))
+    for stale in runtimes.glob(metadata["bundle_id"] + ".installing-*"):
+        if stale != stage:
+            shutil.rmtree(stale, ignore_errors=True)
     if stage.exists():
         shutil.rmtree(stage, ignore_errors=True)
     stage.mkdir(parents=True)
-    splash = _ProgressWindow() if show_progress else None
+    splash = None
     try:
+        if show_progress:
+            splash = _ProgressWindow()
         if splash:
             splash.update("正在释放内置 Lean 4 运行环境……", 0, 1)
         _extract_checked(executable, stage, splash.update if splash else None,
@@ -246,7 +254,10 @@ def load_payload(executable, show_progress=True):
         (staged_runtime / ".install-complete.json").write_text(
             json.dumps(marker, indent=2), encoding="utf-8")
         if target.exists():
-            shutil.rmtree(target)
+            if target.is_dir():
+                shutil.rmtree(target)
+            else:
+                target.unlink()
         stage.rename(target)
         configure_runtime(runtime_dir / "lean")
         if splash:
