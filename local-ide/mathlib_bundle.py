@@ -5,8 +5,17 @@ libraries and source trees. No Lake/network dependency at application runtime.
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import shutil
+
+
+def link_or_copy(source, destination):
+    try:
+        os.link(source, destination)
+        return destination
+    except OSError:
+        return shutil.copy2(source, destination)
 
 
 def stage_mathlib(source, destination):
@@ -31,8 +40,8 @@ def stage_mathlib(source, destination):
         target = destination / name
         # Include source and license files; omit VCS and generated build caches.
         shutil.copytree(path, target / "source", ignore=shutil.ignore_patterns(
-            ".git", ".lake", "node_modules", "__pycache__"))
-        shutil.copytree(library, target / "lib")
+            ".git", ".lake", "node_modules", "__pycache__"), copy_function=link_or_copy)
+        shutil.copytree(library, target / "lib", copy_function=link_or_copy)
         entries.append({"name": name, "revision": revision,
                         "lib": name + "/lib/lean", "src": name + "/source"})
     math = destination / manifest["name"]
