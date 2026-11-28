@@ -34,14 +34,14 @@ class AuditTests(unittest.TestCase):
         self.assertIn("LOCAL_LEAN_AUDIT_JSON:", result)
         self.assertNotIn("import Submission", result)
     def test_simple_proof_uses_one_lean_process_and_default_limits(self):
-        source = "import Mathlib\ntheorem simple : (1 : Nat) + 1 = 2 := by norm_num\n"
-        marker_output = MARKER + '[{"name":"simple","axioms":["propext"]}]'
+        source = "import Mathlib\ntheorem test : 1 + 1 = 2 := by norm_num\n"
+        marker_output = MARKER + '[{"name":"test","axioms":["propext"]}]'
         def fake_run(command, cwd, env, cancel, timeout, memory_bytes):
             self.assertEqual(Path(command[0]).name, "lean.exe")
             self.assertEqual(command[1:], ["-o", "Submission.olean", "Submission.lean"])
             submitted = (Path(cwd) / "Submission.lean").read_text(encoding="utf-8")
             self.assertIn("import Lean\nimport Mathlib", submitted)
-            self.assertIn("theorem simple", submitted)
+            self.assertIn("theorem test", submitted)
             self.assertIn("collectAxioms", submitted)
             self.assertIn("getModuleIdxFor? n == none", submitted)
             return "ok", marker_output
