@@ -1,5 +1,7 @@
 """Transport only: no Lean or GUI dependencies."""
 import json
+import os
+import sys
 import queue
 import subprocess
 import threading
@@ -35,11 +37,21 @@ class Transport:
     def __init__(self, command, cwd, env=None):
         self.events = queue.Queue()
         self.outgoing = queue.Queue()
-        self.process = subprocess.Popen(
-            command, cwd=str(cwd), env=env, stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
+        # PyInstaller on Windows sets a DLL directory for its own Python
+        # runtime. Do not leak that search directory into native Lean.
+        reset = os.name == "nt" and getattr(sys, "frozen", False)
+        if reset:
+            import ctypes
+            ctypes.windll.kernel32.SetDllDirectoryW(None)
+        try:
+            self.process = subprocess.Popen(
+                command, cwd=str(cwd), env=env, stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        finally:
+            if reset:
+                ctypes.windll.kernel32.SetDllDirectoryW(str(sys._MEIPASS))
         for target in (self._reader, self._writer, self._stderr):
             threading.Thread(target=target, daemon=True).start()
 
