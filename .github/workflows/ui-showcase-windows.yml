@@ -1,0 +1,41 @@
+name: Lean UI Showcase — Windows Portable
+
+on:
+  push:
+    branches: [local-ide-v3-ui-modern]
+    paths:
+      - 'ui-showcase/**'
+      - '.github/workflows/ui-showcase-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - name: Checkout UI showcase
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+
+      - name: Install UI dependencies
+        working-directory: ui-showcase
+        run: npm install --no-audit --no-fund
+
+      - name: Type-check, bundle and package portable EXE
+        working-directory: ui-showcase
+        run: npm run dist:win
+
+      - name: Upload UI-only portable executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lean-UI-Showcase-Windows-x64
+          path: ui-showcase/release/*.exe
+          if-no-files-found: error
+          retention-days: 14
