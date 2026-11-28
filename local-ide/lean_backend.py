@@ -6,6 +6,7 @@ import threading
 import time
 
 from lsp import Transport
+from runtime import LeanRuntime
 
 
 def position(text):
@@ -23,7 +24,7 @@ def project_root(file):
 
 
 class LeanBackend:
-    def __init__(self, file, text, listener, toolchain=None):
+    def __init__(self, file, text, listener, runtime=None):
         self.file = Path(file).resolve()
         self.uri = self.file.as_uri()
         self.root, lake = project_root(self.file)
@@ -36,12 +37,9 @@ class LeanBackend:
         self.next_id = 0
         self.pending = {}
         self.goal_id = None
-        executable = "lake" if lake else "lean"
-        if toolchain:
-            exe = Path(toolchain) / (executable + (".exe" if os.name == "nt" else ""))
-            executable = str(exe.resolve())
-        self.command = [executable, "serve" if lake else "--server"]
-        self.transport = Transport(self.command, self.root)
+        self.runtime = runtime if runtime is not None else LeanRuntime()
+        self.command = self.runtime.server_command(lake)
+        self.transport = Transport(self.command, self.root, env=self.runtime.environment())
         self.request("initialize", {
             "processId": os.getpid(),
             "rootUri": self.root.as_uri(),
