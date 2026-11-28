@@ -412,7 +412,6 @@ def main():
         if args.cache_self_test:
             if payload_result is None or not payload_result.cache_hit:
                 raise RuntimeError("Persistent Lean/Mathlib cache was not reused on the second launch.")
-            print("Persistent Lean/Mathlib cache reused:", payload_result.runtime_dir)
             return 0
         if args.self_test:
             from selftest import run
