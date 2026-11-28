@@ -4,6 +4,8 @@ from pathlib import Path
 import tempfile
 import time
 import traceback
+from proof_check import verify
+from teaching_cases import CASES
 
 from lean_backend import LeanBackend
 from runtime import LeanRuntime
@@ -20,12 +22,13 @@ def run(report_path, IDE):
         events = []
         with tempfile.TemporaryDirectory(prefix="lean-ide-test-") as tmp:
             file = Path(tmp) / "Check.lean"
-            source = "import Lean\nexample (p : Prop) (h : p) : p := by\n  exact h\n"
+            source = "import Mathlib\nexample (p : Prop) (h : p) : p := by\n  exact h\n"
             file.write_text(source, encoding="utf-8")
             root = tk.Tk()
             root.withdraw()
             # Verify actual Tk editor construction, not merely the import.
             app = IDE(root)
+            app.editor.delete("1.0", "end")
             app.editor.insert("1.0", source)
             root.update()
             assert app.text() == source
@@ -75,6 +78,15 @@ def run(report_path, IDE):
             backend = None
             root.destroy()
             root = None
+        report["classroom_cases"] = []
+        for name, expected, text in CASES:
+            result = verify(text, timeout=240)
+            report["classroom_cases"].append({
+                "name": name, "expected": expected, "actual": result.status,
+                "theorems": result.theorems, "output": result.output[-12000:],
+            })
+            if result.status != expected:
+                raise RuntimeError(name + ": expected " + expected + ", got " + result.status)
         report["ok"] = True
     except Exception:
         report["error"] = traceback.format_exc()
