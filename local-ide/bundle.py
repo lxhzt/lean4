@@ -40,7 +40,7 @@ def check(runtime):
         lake = run([runtime.executable("lake"), "--version"])
         example = Path(tmp) / "Smoke.lean"
         example.write_text("import Mathlib\nexample (n : Nat) : n = n := by rfl\n", encoding="utf-8")
-        run([lean, example])
+        run([lean, "-o", Path(tmp) / "Smoke.olean", example])
         return {"lean": version, "lake": lake}
 
 
