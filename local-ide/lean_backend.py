@@ -38,7 +38,9 @@ class LeanBackend:
         self.pending = {}
         self.goal_id = None
         self.runtime = runtime if runtime is not None else LeanRuntime()
-        self.command = self.runtime.server_command(lake)
+        self.command = self.runtime.server_command(False)
+        # Teaching mode does not evaluate an arbitrary lakefile.
+        self.root = self.file.parent
         self.transport = Transport(self.command, self.root, env=self.runtime.environment())
         self.request("initialize", {
             "processId": os.getpid(),
