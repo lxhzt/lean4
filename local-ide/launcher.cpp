@@ -148,15 +148,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         return fail(L"Cannot configure persistent data directory.");
     }
 
-    // Keep PyInstaller's small one-file bootstrap extraction off a nearly-full
-    // system drive by default. Respect an explicitly configured TEMP/TMP.
-    std::wstring temp_dir = data_root + L"\\temp";
+    // PyInstaller's small one-file bootstrap also uses TEMP. Keep it on the
+    // same selected drive; LEAN_IDE_TEMP is the explicit override.
+    std::wstring temp_dir = get_env(L"LEAN_IDE_TEMP");
+    if (temp_dir.empty()) temp_dir = data_root + L"\\temp";
     if (!make_dirs(temp_dir)) {
         CloseHandle(input);
         return fail(L"Cannot create the application temporary directory.");
     }
-    if (get_env(L"TEMP").empty()) SetEnvironmentVariableW(L"TEMP", temp_dir.c_str());
-    if (get_env(L"TMP").empty()) SetEnvironmentVariableW(L"TMP", temp_dir.c_str());
+    if (!SetEnvironmentVariableW(L"TEMP", temp_dir.c_str()) ||
+        !SetEnvironmentVariableW(L"TMP", temp_dir.c_str())) {
+        CloseHandle(input);
+        return fail(L"Cannot configure the application temporary directory.");
+    }
 
     std::wostringstream stamp;
     stamp << size.QuadPart << L"-" << info.ftLastWriteTime.dwHighDateTime
