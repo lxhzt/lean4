@@ -9,7 +9,7 @@ from runtime import configure_runtime
 
 def load_payload(executable):
     # Lifetime belongs to the application; cleanup on orderly exit.
-    directory = tempfile.TemporaryDirectory(prefix="lean-v2-")
+    directory = tempfile.TemporaryDirectory(prefix="lean-v2-", ignore_cleanup_errors=True)
     root = Path(directory.name)
     try:
         with zipfile.ZipFile(executable) as archive:
