@@ -61,7 +61,12 @@ def compose_audit_source(source):
     if stripped.startswith("prelude") and (
             len(stripped) == len("prelude") or stripped[len("prelude")].isspace()):
         offset = len(source) - len(stripped) + len("prelude")
-        source = source[:offset] + "\nimport Lean\n" + source[offset:]
+        rest = source[offset:]
+        if rest.startswith("\r\n"):
+            rest = rest[2:]
+        elif rest.startswith("\n"):
+            rest = rest[1:]
+        source = source[:offset] + "\nimport Lean\n" + rest
     else:
         source = "import Lean\n" + source
     return source.rstrip() + "\n\n" + AUDIT_SUFFIX.strip() + "\n"
