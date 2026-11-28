@@ -56,7 +56,7 @@ def classify(rows):
     return "passed"
 
 
-def verify(source, cancel=None, timeout=120, runtime=None):
+def verify(source, cancel=None, timeout=120, runtime=None, memory_bytes=6 * 1024**3):
     """For trusted teaching submissions. Never treat arbitrary Lean code as safe."""
     cancel = cancel if cancel is not None else threading.Event()
     try:
@@ -69,11 +69,11 @@ def verify(source, cancel=None, timeout=120, runtime=None):
             env["LEAN_PATH"] = os.pathsep.join([str(root), env.get("LEAN_PATH", "")]).rstrip(os.pathsep)
             lean = str(runtime.executable("lean"))
             status, output = run_limited([lean, "-o", "Submission.olean", "Submission.lean"],
-                                         root, env, cancel, timeout)
+                                         root, env, cancel, timeout, memory_bytes)
             if status != "ok":
                 return ProofResult(status, output)
             (root / "Audit.lean").write_text(AUDIT_SOURCE, encoding="utf-8")
-            status, audit = run_limited([lean, "Audit.lean"], root, env, cancel, timeout)
+            status, audit = run_limited([lean, "Audit.lean"], root, env, cancel, timeout, memory_bytes)
             if status != "ok":
                 return ProofResult("audit_error" if status == "failed" else status, output + "\n" + audit)
             lines = [line[len(MARKER):] for line in audit.splitlines() if line.startswith(MARKER)]
