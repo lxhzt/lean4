@@ -123,7 +123,7 @@ def main():
 
             # Real proof acceptance tests run against the exact staged payload.
             for name, expected, source in CASES:
-                result = verify(source, timeout=480, runtime=runtime, memory_bytes=None)
+                result = verify(source, runtime=runtime)
                 if result.status != expected:
                     raise RuntimeError(name + ": expected " + expected + ", got " +
                                        result.status + "\n" + result.output)

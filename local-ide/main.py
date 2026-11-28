@@ -12,7 +12,7 @@ from proof_check import verify
 
 
 class IDE:
-    def __init__(self, root, file=None):
+    def __init__(self, root, file=None, payload_path=None):
         self.root = root
         self.file = None
         self.backend = None
@@ -24,6 +24,11 @@ class IDE:
         self.audit_queue = queue.Queue()
         self.audit_cancel = None
         self.audit_source = None
+        self.runtime_ready = payload_path is None
+        self.runtime_install_queue = queue.Queue()
+        self.startup_progress = None
+        self.verify_button = None
+        self.live_button = None
         self.status = tk.StringVar(value="粘贴或打开证明代码，点击验证证明")
         root.title("大学数学证明验证器")
         root.geometry("1050x700")
@@ -35,7 +40,12 @@ class IDE:
             ("新建", self.new_file), ("打开", self.open_file),
             ("保存", self.save), ("验证证明", self.start_verify), ("取消验证", self.cancel_verify),
             ("实时目标（可信代码）", self.restart), ("复制报告", self.copy_report), ("版本", self.runtime_info)):
-            ttk.Button(bar, text=label, command=command).pack(side="left", padx=2)
+            button = ttk.Button(bar, text=label, command=command)
+            button.pack(side="left", padx=2)
+            if label == "验证证明":
+                self.verify_button = button
+            elif label == "实时目标（可信代码）":
+                self.live_button = button
 
         panes = ttk.Panedwindow(root, orient="horizontal")
         panes.pack(fill="both", expand=True, padx=5, pady=3)
@@ -56,6 +66,7 @@ class IDE:
         ttk.Label(right, text="完整验证输出").pack(anchor="w", padx=3)
         self.log = self.text_box(right, height=5)
         ttk.Label(root, textvariable=self.status, padding=5).pack(fill="x")
+        self.startup_progress = ttk.Progressbar(root, mode="indeterminate")
 
         self.editor.bind("<<Modified>>", self.on_modified)
         self.editor.bind("<KeyRelease>", self.cursor_event)
@@ -66,12 +77,28 @@ class IDE:
         root.bind("<F5>", lambda e: self.start_verify())
         root.protocol("WM_DELETE_WINDOW", self.quit)
         root.after(40, self.poll)
+        if payload_path:
+            self.verify_button.configure(state="disabled")
+            self.live_button.configure(state="disabled")
+            self.startup_progress.pack(fill="x", padx=5, pady=(0, 5))
+            self.startup_progress.start(12)
+            self.status.set("界面已启动，正在后台准备 Lean 4 与 Mathlib；首次安装只需一次")
+            threading.Thread(target=self.install_runtime, args=(payload_path,), daemon=True).start()
         if file:
             self.load(Path(file))
         else:
             self.editor.insert("1.0", "import Mathlib\n\n")
             self.saved_text = self.text()
             self.editor.edit_modified(False)
+
+    def install_runtime(self, executable):
+        """Install the large Lean/Mathlib payload without blocking the GUI."""
+        try:
+            from payload import load_payload
+            result = load_payload(executable, show_progress=False)
+            self.runtime_install_queue.put(("ready", result))
+        except Exception as exc:
+            self.runtime_install_queue.put(("error", str(exc)))
 
     @staticmethod
     def text_box(parent, editable=False, height=10):
@@ -177,6 +204,9 @@ class IDE:
         return True
 
     def runtime_info(self):
+        if not self.runtime_ready:
+            self.status.set("Lean/Mathlib 正在初始化，请稍候")
+            return
         try:
             runtime = LeanRuntime()
             import json
@@ -196,6 +226,9 @@ class IDE:
             self.backend = None
 
     def restart(self):
+        if not self.runtime_ready:
+            self.status.set("Lean/Mathlib 正在初始化，请稍候")
+            return
         if not messagebox.askyesno("可信代码", "实时模式会执行当前及后续输入的 Lean 代码，不能隔离恶意程序。仅对可信代码启用？"):
             return
         self.cancel_verify()
@@ -332,6 +365,9 @@ class IDE:
                 self.status.set("Lean communication error; see log")
 
     def start_verify(self):
+        if not self.runtime_ready:
+            self.status.set("Lean/Mathlib 正在初始化，请稍候")
+            return
         self.cancel_verify()
         if not messagebox.askyesno("验证可信代码", "Lean 可以执行任意元程序。当前资源限制不是安全沙箱，请仅验证可信代码。继续？"):
             return
@@ -363,6 +399,25 @@ class IDE:
     def poll(self):
         try:
             while True:
+                kind, payload_result = self.runtime_install_queue.get_nowait()
+                if kind == "ready":
+                    self.runtime_ready = True
+                    self.startup_progress.stop()
+                    self.startup_progress.pack_forget()
+                    self.verify_button.configure(state="normal")
+                    self.live_button.configure(state="normal")
+                    self.status.set("Lean 4 与 Mathlib 已就绪，可以验证证明")
+                else:
+                    self.runtime_ready = False
+                    self.startup_progress.stop()
+                    self.startup_progress.pack_forget()
+                    self.show(self.log, str(payload_result))
+                    self.status.set("数学环境初始化失败，验证功能不可用")
+                    messagebox.showerror("Lean 环境初始化失败", str(payload_result))
+        except queue.Empty:
+            pass
+        try:
+            while True:
                 token, source, result = self.audit_queue.get_nowait()
                 if token is not self.audit_cancel or source != self.text():
                     continue
@@ -374,7 +429,8 @@ class IDE:
                           "cancelled": "验证取消", "no_theorem": "未检测到可审计的命名定理",
                           "audit_error": "审计未完成（不判定通过）"}
                 label = labels.get(result.status, result.status)
-                lines = [label, "本结果不验证形式化命题是否与原题一致。", ""]
+                lines = [label, "耗时：{:.2f} 秒".format(result.elapsed_seconds),
+                         "本结果不验证形式化命题是否与原题一致。", ""]
                 for row in result.theorems:
                     lines.append(row["name"] + "： " + labels.get(row["status"], row["status"]))
                     lines.append("  公理: " + (", ".join(row["axioms"]) or "无"))
@@ -403,12 +459,13 @@ def main():
     args = parser.parse_args()
     try:
         payload_result = None
-        if args.payload:
-            from payload import load_payload
-            # The runtime is installed once into a persistent data directory.
-            # It is intentionally not removed when the GUI exits.
-            payload_result = load_payload(
-                args.payload, show_progress=not bool(args.self_test or args.cache_self_test))
+        # CI self-tests install synchronously so they can inspect the result.
+        # Normal users get the GUI immediately; the large payload installs in
+        # a background thread while the editor remains responsive.
+        if args.self_test or args.cache_self_test:
+            if args.payload:
+                from payload import load_payload
+                payload_result = load_payload(args.payload, show_progress=False)
         if args.cache_self_test:
             if payload_result is None or not payload_result.cache_hit:
                 raise RuntimeError("Persistent Lean/Mathlib cache was not reused on the second launch.")
@@ -417,7 +474,7 @@ def main():
             from selftest import run
             return run(args.self_test, IDE, payload_result)
         root = tk.Tk()
-        IDE(root, args.file)
+        IDE(root, args.file, payload_path=args.payload)
         root.mainloop()
         return 0
     except Exception as exc:

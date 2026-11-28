@@ -1,5 +1,8 @@
 """Named classroom theorems and negative cases; used by the real EXE test."""
 CASES = [
+    ("simple_norm_num", "passed", """import Mathlib
+theorem simple_arithmetic : (1 : Nat) + 1 = 2 := by norm_num
+"""),
     ("methods", "passed", """import Mathlib
 
 theorem direct (p q : Prop) (h : p ∧ q) : q ∧ p := by

@@ -31,12 +31,13 @@ for example:
     & 'E:\Lean\LocalLeanIDE-v3.exe'
 
 To choose a separate temporary directory, set LEAN_IDE_TEMP. The launcher
-passes the selected paths to the GUI process. The first launch shows a
-progress window while it extracts and validates the embedded Lean runtime
-and the adjacent Mathlib ZIP. A completion marker is written only after
-checking the Mathlib manifest, Lean runtime, and required private module
-sidecar. Extraction is staged and published only after validation. Interrupted
-staging directories are removed on the next attempt.
+passes the selected paths to the GUI process. The GUI opens before the large Lean/Mathlib installation begins. On a first
+launch, the editor remains responsive while an indeterminate progress bar
+shows that the runtime is being installed in the background; proof verification
+and live Lean mode stay disabled until installation completes. A completion
+marker is written only after checking the Mathlib manifest, Lean runtime, and
+required private module sidecar. Extraction is staged and published only after
+validation. Interrupted staging directories are removed on the next attempt.
 
 Subsequent launches validate the marker and key runtime files, then reuse
 the persistent installation without extracting Lean or Mathlib again.
@@ -92,9 +93,11 @@ recorded inside the EXE.
 ## Proof checking
 
 Paste a complete Lean source or open a file. New documents start with
-import Mathlib. Click Verify (F5) to compile the snapshot into a temporary
-module and run a separate audit invocation, which collects transitive axiom
-dependencies for named theorem declarations found in that module.
+import Mathlib. Click Verify (F5) to compile the snapshot and run the axiom audit in one Lean
+process. The audit command is appended to the temporary source, so Mathlib is
+imported only once per verification. The default local verification timeout is
+300 seconds, with no arbitrary 6 GB job-memory cap; the GUI remains responsive
+and supports cancellation while Lean runs.
 
 - Passed: each reported theorem has only allowed standard axioms.
 - Incomplete: any reported theorem depends on sorryAx (including indirect

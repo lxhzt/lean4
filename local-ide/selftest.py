@@ -85,7 +85,7 @@ def run(report_path, IDE, payload_result=None):
             root = None
         report["classroom_cases"] = []
         for name, expected, text in CASES:
-            result = verify(text, timeout=480, memory_bytes=None)
+            result = verify(text)
             report["classroom_cases"].append({
                 "name": name, "expected": expected, "actual": result.status,
                 "theorems": result.theorems, "output": result.output[-12000:],
