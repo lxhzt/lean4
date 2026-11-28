@@ -5,14 +5,14 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from lean_backend import LeanBackend, position
+from runtime import LeanRuntime
 
 
 class IDE:
-    def __init__(self, root, file=None, toolchain=None):
+    def __init__(self, root, file=None):
         self.root = root
         self.file = None
         self.backend = None
-        self.toolchain = toolchain
         self.saved_text = ""
         self.change_job = None
         self.goal_job = None
@@ -27,7 +27,7 @@ class IDE:
         bar.pack(fill="x")
         for label, command in (
             ("New", self.new_file), ("Open", self.open_file),
-            ("Save", self.save), ("Toolchain...", self.choose_toolchain),
+            ("Save", self.save), ("Runtime info", self.runtime_info),
             ("Restart Lean", self.restart), ("Goal", self.request_goal)):
             ttk.Button(bar, text=label, command=command).pack(side="left", padx=2)
 
@@ -165,15 +165,12 @@ class IDE:
             self.restart()
         return True
 
-    def choose_toolchain(self):
-        if messagebox.askyesno("Toolchain", "Use the default Lean/Lake from PATH?\nChoose No to select a specific bin directory."):
-            self.toolchain = None
-        else:
-            folder = filedialog.askdirectory(title="Select Lean toolchain bin directory")
-            if not folder:
-                return
-            self.toolchain = folder
-        self.restart()
+    def runtime_info(self):
+        try:
+            runtime = LeanRuntime()
+            messagebox.showinfo("Bundled Lean", str(runtime.root))
+        except OSError as exc:
+            messagebox.showerror("Bundled Lean", str(exc))
 
     def stop(self):
         for attr in ("change_job", "goal_job"):
@@ -195,7 +192,7 @@ class IDE:
             self.status.set("Open or save a .lean file first")
             return
         try:
-            self.backend = LeanBackend(self.file, self.text(), self.on_backend, self.toolchain)
+            self.backend = LeanBackend(self.file, self.text(), self.on_backend)
             self.status.set("Starting Lean: " + " ".join(self.backend.command))
         except (OSError, ValueError) as exc:
             self.status.set("Cannot start Lean")
@@ -330,10 +327,9 @@ class IDE:
 def main():
     parser = argparse.ArgumentParser(description="Local Lean IDE")
     parser.add_argument("file", nargs="?")
-    parser.add_argument("--toolchain", help="Directory containing lean and lake executables")
     args = parser.parse_args()
     root = tk.Tk()
-    IDE(root, args.file, args.toolchain)
+    IDE(root, args.file)
     root.mainloop()
 
 
