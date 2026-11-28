@@ -1,20 +1,23 @@
 # University mathematics proof checker — v2 candidate
 
-This branch is independent of v1. The intended release is one Windows x64
-EXE with private Lean 4 v4.36.0, Mathlib v4.36.0 and every dependency
-locked in Mathlib's manifest. No separately installed Lean, Elan, Python
-or VS Code should be needed.
+This branch is independent of v1. The release is a Windows x64 application
+consisting of **LocalLeanIDE-v2.exe + Mathlib-v4.36.0-Windows-x64.zip**.
+The EXE contains the GUI and private Lean 4 v4.36.0 runtime. The adjacent
+version-locked ZIP contains Mathlib v4.36.0, its complete transitive
+dependency sources, compiled .olean files, private/server sidecars, native
+libraries, and licenses. No separately installed Lean, Elan, Python,
+VS Code, or network connection is needed at runtime. Keep the ZIP beside
+the EXE; the application extracts both into a private temporary directory
+on launch. This is a two-file portable distribution, not a one-file EXE.
 
 ## Build
 
-The separate Windows v2 workflow retrieves the pinned release and Mathlib
-cache and runs a real proof suite before publishing an artifact. The
-runtime bundle contains all Mathlib source modules and their corresponding
-compiled .olean files, all staged dependency sources and library artifacts,
-including module sidecars and licenses. Packaging fails if a Mathlib
-module is missing. Cache and package completeness still require real
-build verification. ProofWidgets rendering and online search are not
-implemented by this GUI.
+The separate Windows v2 workflow retrieves the pinned Lean release and
+Mathlib cache, builds all Mathlib targets and the module-system private
+artifacts, then checks a real Mathlib import. It stages the entire dependency
+set and verifies source-to-staged private sidecar parity. The EXE and Mathlib
+ZIP are packaged separately; the Mathlib ZIP is not a source-only archive.
+The builder fails if a Mathlib module or required sidecar is absent.
 
 For local build, prepare the complete Windows Lean distribution and
 Mathlib v4.36.0 checkout using that exact toolchain, with the full cache
@@ -24,14 +27,15 @@ and PyInstaller 6.19.0 (build-time dependencies only).
     python -m unittest discover -s local-ide -v
     python local-ide/build_windows.py --runtime D:\Lean --mathlib D:\Mathlib --output LocalLeanIDE-v2.exe
 
-The outer native launcher is statically linked to the C++ runtime; the
-small embedded frontend is frozen with Python and Tk. Large Mathlib and
-Lean files live in a ZIP64 overlay, avoiding the size limits of a single
-PyInstaller archive. On launch the program extracts the payload into a
+The builder creates the EXE and its matching Mathlib ZIP in the same
+directory. Do not rename the ZIP independently: its versioned filename is
+recorded inside the EXE. The native launcher is statically linked to the
+C++ runtime; the small GUI frontend is frozen with Python and Tk. The EXE
+contains a ZIP64 overlay for the Lean runtime, while the large Mathlib data
+is a separate ZIP64 archive. On launch the program extracts both into a
 temporary folder, uses private absolute executable paths, and attempts
-cleanup on exit. Disk requirements, Windows loader support for a large
-overlay, antivirus warnings, cold-start time, and artifact size must be
-verified; persistent runtime caching is future work.
+cleanup on exit. Disk requirements, startup time, antivirus warnings,
+archive size, and Windows compatibility must be verified.
 
 ## Proof checking
 
@@ -73,8 +77,9 @@ main.py: Chinese teaching GUI; proof_check.py: compile and audit;
 runtime.py: private runtime and dependency paths; lean_backend.py:
 interactive LSP adapter; lsp.py: JSON-RPC; process_limits.py: worker
 controls; mathlib_bundle.py: locked library staging; payload.py:
-embedded runtime loading; launcher.cpp: native launcher; build_windows.py:
-single-file packaging; teaching_cases.py: real proof acceptance tests.
+load embedded Lean and adjacent Mathlib archive; launcher.cpp: native
+launcher; build_windows.py: EXE plus data-archive packaging;
+teaching_cases.py: real proof acceptance tests.
 
 The default teaching environment uses direct Lean, not an arbitrary
 project's Lake build scripts. Single-file submissions and internal
@@ -87,8 +92,9 @@ not an offline capability.
 ## Release gates
 
 Unit tests, complete Mathlib staging, CLI import smoke test, real classroom
-proofs, packaged EXE startup, Tk and LSP diagnostics, and axiom audit must
-pass before upload. Hosted Windows testing is not a clean offline Windows
-10/11 desktop certification. Verify both on ordinary-user machines with
-no development tools before distributing. ARM64/x86 are not certified.
+proofs, packaged EXE startup with its adjacent Mathlib ZIP, Tk and LSP
+diagnostics, and axiom audit must pass before upload. Hosted Windows testing
+is not a clean offline Windows 10/11 desktop certification. Verify on
+ordinary-user Windows 10/11 machines with no development tools before
+distributing. ARM64/x86 are not certified.
 This source commit is not a verified executable.
