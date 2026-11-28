@@ -327,7 +327,11 @@ class IDE:
 def main():
     parser = argparse.ArgumentParser(description="Local Lean IDE")
     parser.add_argument("file", nargs="?")
+    parser.add_argument("--self-test", metavar="REPORT", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.self_test:
+        from selftest import run
+        raise SystemExit(run(args.self_test, IDE))
     root = tk.Tk()
     IDE(root, args.file)
     root.mainloop()
