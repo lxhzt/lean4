@@ -9,7 +9,7 @@ import time
 
 
 class WindowsJob:
-    def __init__(self, process, memory_bytes):
+    def __init__(self, process, memory_bytes=None):
         k = ctypes.WinDLL("kernel32", use_last_error=True)
         k.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
         k.CreateJobObjectW.restype = wintypes.HANDLE
@@ -46,8 +46,10 @@ class WindowsJob:
         if not self.handle:
             raise ctypes.WinError(ctypes.get_last_error())
         limits = Extended()
-        limits.BasicLimitInformation.LimitFlags = 0x2000 | 0x0200
-        limits.JobMemoryLimit = memory_bytes
+        limits.BasicLimitInformation.LimitFlags = 0x2000
+        if memory_bytes is not None:
+            limits.BasicLimitInformation.LimitFlags |= 0x0200
+            limits.JobMemoryLimit = memory_bytes
         if not k.SetInformationJobObject(self.handle, 9, ctypes.byref(limits), ctypes.sizeof(limits)):
             error = ctypes.WinError(ctypes.get_last_error())
             self.close()
