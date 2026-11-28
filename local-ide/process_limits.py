@@ -4,6 +4,7 @@ from ctypes import wintypes
 import os
 import signal
 import subprocess
+import sys
 import time
 
 
@@ -69,9 +70,16 @@ def run_limited(command, cwd, env, cancel, timeout=120, memory_bytes=6 * 1024**3
     arbitrary filesystem access remain outside this containment guarantee.
     """
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    proc = subprocess.Popen(command, cwd=str(cwd), env=env,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            creationflags=flags, start_new_session=os.name != "nt")
+    reset = os.name == "nt" and getattr(sys, "frozen", False)
+    if reset:
+        ctypes.windll.kernel32.SetDllDirectoryW(None)
+    try:
+        proc = subprocess.Popen(command, cwd=str(cwd), env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                creationflags=flags, start_new_session=os.name != "nt")
+    finally:
+        if reset:
+            ctypes.windll.kernel32.SetDllDirectoryW(str(sys._MEIPASS))
     job = None
     try:
         if os.name == "nt":
@@ -87,7 +95,8 @@ def run_limited(command, cwd, env, cancel, timeout=120, memory_bytes=6 * 1024**3
                         os.killpg(proc.pid, signal.SIGKILL)
                     except ProcessLookupError:
                         pass
-                proc.kill()
+                if proc.poll() is None:
+                    proc.kill()
                 output, _ = proc.communicate()
                 return status, output.decode("utf-8", errors="replace")
             try:
