@@ -19,10 +19,9 @@ open Lean Elab Command
 
 run_cmd do
   let env ← getEnv
-  let some idx := env.getModuleIdx? (Name.mkSimple "Submission")
-    | throwError "Submission module not found"
+  -- Declarations in the module currently being compiled have no imported module index.
   let names := env.constants.fold (fun acc n info =>
-    if env.getModuleIdxFor? n == some idx then
+    if env.getModuleIdxFor? n == none then
       match info with
       | .thmInfo _ => acc.push n
       | _ => acc

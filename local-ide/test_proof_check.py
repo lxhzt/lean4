@@ -43,6 +43,7 @@ class AuditTests(unittest.TestCase):
             self.assertIn("import Lean\nimport Mathlib", submitted)
             self.assertIn("theorem simple", submitted)
             self.assertIn("collectAxioms", submitted)
+            self.assertIn("getModuleIdxFor? n == none", submitted)
             return "ok", marker_output
         with patch("proof_check.run_limited", side_effect=fake_run) as runner:
             result = verify(source, threading.Event(), runtime=FakeRuntime())
