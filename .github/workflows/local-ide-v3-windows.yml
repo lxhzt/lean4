@@ -1,0 +1,135 @@
+name: University Proof Checker v3 - Persistent Windows EXE
+on:
+  push:
+    branches: [local-ide-v3]
+    paths:
+      - 'local-ide/**'
+      - '.github/workflows/local-ide-v3-windows.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: local-ide-v3-windows-\${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    env:
+      LEAN_VERSION: v4.36.0
+      GH_TOKEN: \${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            local-ide
+            LICENSE
+            LICENSES
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Python unit tests
+        run: python -m unittest discover -s local-ide -v
+      - name: Acquire matching Lean and Mathlib
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = Join-Path $env:RUNNER_TEMP 'lean-v3-input'
+          New-Item -ItemType Directory -Force $base | Out-Null
+          gh release download $env:LEAN_VERSION --repo leanprover/lean4 --pattern '*-windows.zip' --dir $base
+          if ($LASTEXITCODE -ne 0) { throw 'Lean release download failed' }
+          $archive = @(Get-ChildItem $base -Filter '*.zip')
+          if ($archive.Count -ne 1) { throw 'Expected exactly one Windows x64 release archive' }
+          Expand-Archive -LiteralPath $archive[0].FullName -DestinationPath "$base/extracted"
+          Remove-Item $archive[0].FullName -Force
+          $root = @(Get-ChildItem "$base/extracted" -Directory | Where-Object { Test-Path "$($_.FullName)/bin/lean.exe" })
+          if ($root.Count -ne 1) { throw 'Expected exactly one toolchain root' }
+          $runtime = $root[0].FullName
+          git clone --depth 1 --branch $env:LEAN_VERSION https://github.com/leanprover-community/mathlib4.git "$base/mathlib"
+          if ($LASTEXITCODE -ne 0) { throw 'Mathlib clone failed' }
+          $expected = "leanprover/lean4:$env:LEAN_VERSION"
+          if ((Get-Content "$base/mathlib/lean-toolchain" -Raw).Trim() -ne $expected) { throw 'Lean / Mathlib version mismatch' }
+          "LEAN_RUNTIME=$runtime" >> $env:GITHUB_ENV
+          "MATHLIB_ROOT=$base/mathlib" >> $env:GITHUB_ENV
+          "MATHLIB_CACHE_DIR=$base/cache-downloads" >> $env:GITHUB_ENV
+          "$runtime/bin" >> $env:GITHUB_PATH
+      - name: Populate full Mathlib and dependencies cache
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location $env:MATHLIB_ROOT
+          & "$env:LEAN_RUNTIME/bin/lake.exe" exe cache get
+          if ($LASTEXITCODE -ne 0) { throw 'Mathlib cache retrieval failed' }
+          & "$env:LEAN_RUNTIME/bin/lake.exe" build Mathlib
+          if ($LASTEXITCODE -ne 0) { throw 'Full Mathlib build failed' }
+          & "$env:LEAN_RUNTIME/bin/lake.exe" build Mathlib.LinearAlgebra.Eigenspace.Charpoly:olean.private
+          if ($LASTEXITCODE -ne 0) { throw 'Charpoly private module artifact build failed' }
+          $sidecar = Join-Path $env:MATHLIB_ROOT '.lake/build/lib/lean/Mathlib/LinearAlgebra/Eigenspace/Charpoly.olean.private'
+          if (-not (Test-Path $sidecar)) { throw "Required source sidecar missing: $sidecar" }
+          Write-Host "Charpoly private sidecar size: $((Get-Item $sidecar).Length) bytes"
+          & "$env:LEAN_RUNTIME/bin/lake.exe" build Cli
+          if ($LASTEXITCODE -ne 0) { throw 'Cli build failed' }
+          $smoke = Join-Path $env:MATHLIB_ROOT '.lake/MathlibSmoke.lean'
+          $smokeOlean = Join-Path $env:MATHLIB_ROOT '.lake/MathlibSmoke.olean'
+          Set-Content -Path $smoke -Value "import Mathlib" -Encoding utf8
+          & "$env:LEAN_RUNTIME/bin/lake.exe" env lean -o $smokeOlean $smoke
+          if ($LASTEXITCODE -ne 0) { throw 'Standalone Mathlib import smoke test failed' }
+          Remove-Item $smoke, $smokeOlean -Force
+          if (Test-Path $env:MATHLIB_CACHE_DIR) {
+            Remove-Item -Recurse -Force $env:MATHLIB_CACHE_DIR
+          }
+      - name: Build v3 standalone EXE and Mathlib data archive
+        shell: pwsh
+        run: |
+          python -m pip install pyinstaller==6.19.0
+          if ($LASTEXITCODE -ne 0) { throw 'PyInstaller installation failed' }
+          python local-ide/build_windows.py --runtime "$env:LEAN_RUNTIME" --mathlib "$env:MATHLIB_ROOT" --output "$env:RUNNER_TEMP/LocalLeanIDE-v3.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'EXE build failed' }
+      - name: Test first-run installation and persistent second-run reuse
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Remove-Item -Recurse -Force "$env:RUNNER_TEMP/lean-v3-input"
+          $dataRoot = "$env:RUNNER_TEMP/v3-persistent-data"
+          New-Item -ItemType Directory -Force $dataRoot | Out-Null
+          New-Item -ItemType Directory -Force "$dataRoot/temp" | Out-Null
+          $env:LEAN_IDE_HOME = $dataRoot
+          $env:TEMP = "$dataRoot/temp"
+          $env:TMP = "$dataRoot/temp"
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:LEAN_SYSROOT = 'Z:\nonexistent'
+          $env:LEAN_PATH = 'Z:\nonexistent'
+          $env:ELAN_TOOLCHAIN = 'nonexistent'
+          $report = "$env:RUNNER_TEMP/v3-selftest.json"
+          $p = Start-Process -FilePath "$env:RUNNER_TEMP/LocalLeanIDE-v3.exe" -ArgumentList @('--self-test', ('"' + $report + '"')) -PassThru
+          if (-not $p.WaitForExit(2700000)) { Stop-Process -Id $p.Id -Force; throw 'First packaged test timeout' }
+          if (Test-Path $report) { Get-Content $report }
+          if ($p.ExitCode -ne 0 -or -not (Test-Path $report)) { throw 'First packaged EXE test failed' }
+          $result = Get-Content $report -Raw | ConvertFrom-Json
+          if (-not $result.ok) { throw 'First packaged proof audit failed' }
+          if (-not $result.runtime_persistent_marker) { throw 'Persistent runtime marker missing' }
+          if ($result.runtime_cache_hit_on_first_launch) { throw 'Expected a fresh first-run install' }
+          $marker = Get-ChildItem "$dataRoot/runtimes" -Recurse -Filter '.install-complete.json' | Select-Object -First 1
+          if (-not $marker) { throw 'Persistent runtime was not installed' }
+          $markerTime = $marker.LastWriteTimeUtc
+          $p2 = Start-Process -FilePath "$env:RUNNER_TEMP/LocalLeanIDE-v3.exe" -ArgumentList @('--cache-self-test') -PassThru
+          if (-not $p2.WaitForExit(120000)) { Stop-Process -Id $p2.Id -Force; throw 'Second cache test timeout' }
+          if ($p2.ExitCode -ne 0) { throw 'Persistent runtime cache was not reused' }
+          $markerAfter = Get-Item $marker.FullName
+          if ($markerAfter.LastWriteTimeUtc -ne $markerTime) { throw 'Second launch unexpectedly reinstalled the runtime' }
+          Get-FileHash "$env:RUNNER_TEMP/LocalLeanIDE-v3.exe" -Algorithm SHA256 | Format-List
+      - name: Upload tested v3 candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: LocalLeanIDE-v3-Windows-x64
+          compression-level: 0
+          path: |
+            \${{ runner.temp }}/LocalLeanIDE-v3.exe
+            \${{ runner.temp }}/Mathlib-v4.36.0-Windows-x64.zip
+            \${{ runner.temp }}/v3-selftest.json
+          if-no-files-found: error
