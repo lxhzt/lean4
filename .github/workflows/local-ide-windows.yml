@@ -1,0 +1,81 @@
+name: Local Lean IDE - Windows EXE
+on:
+  push:
+    branches: [local-ide]
+    paths:
+      - 'local-ide/**'
+      - '.github/workflows/local-ide-windows.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      LEAN_VERSION: v4.36.0
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            local-ide
+            LICENSE
+            LICENSES
+            NOTICE
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Unit tests
+        run: python -m unittest discover -s local-ide -v
+      - name: Download pinned complete Windows Lean release
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'lean-release'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          gh release download $env:LEAN_VERSION --repo leanprover/lean4 --pattern '*-windows.zip' --dir $dir
+          if ($LASTEXITCODE -ne 0) { throw 'Lean release download failed' }
+          $archive = @(Get-ChildItem $dir -Filter '*.zip')
+          if ($archive.Count -ne 1) { throw 'Expected exactly one x64 Windows ZIP' }
+          Expand-Archive -LiteralPath $archive[0].FullName -DestinationPath "$dir/extracted"
+          $root = @(Get-ChildItem "$dir/extracted" -Directory | Where-Object { Test-Path "$($_.FullName)/bin/lean.exe" })
+          if ($root.Count -ne 1) { throw 'Expected exactly one toolchain root' }
+          "LEAN_RUNTIME=$($root[0].FullName)" >> $env:GITHUB_ENV
+      - name: Build standalone EXE
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install pyinstaller==6.19.0
+          if ($LASTEXITCODE -ne 0) { throw 'PyInstaller installation failed' }
+          python local-ide/build_windows.py --runtime "$env:LEAN_RUNTIME" --output "$env:RUNNER_TEMP/LocalLeanIDE.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'EXE build failed' }
+      - name: Test packaged executable without external toolchain
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $test = Join-Path $env:RUNNER_TEMP 'exe-test'
+          New-Item -ItemType Directory -Force $test | Out-Null
+          Copy-Item "$env:RUNNER_TEMP/LocalLeanIDE.exe" $test
+          Remove-Item -Recurse -Force "$env:RUNNER_TEMP/lean-release"
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:LEAN_SYSROOT = 'Z:\nonexistent'
+          $env:LEAN_PATH = 'Z:\nonexistent'
+          $env:ELAN_TOOLCHAIN = 'nonexistent'
+          $result = Join-Path $test 'selftest.json'
+          $p = Start-Process -FilePath "$test/LocalLeanIDE.exe" -ArgumentList @('--self-test', ('"' + $result + '"')) -WorkingDirectory $test -PassThru
+          if (-not $p.WaitForExit(600000)) { Stop-Process -Id $p.Id -Force; throw 'EXE self-test timeout' }
+          if (Test-Path $result) { Get-Content $result }
+          if ($p.ExitCode -ne 0 -or -not (Test-Path $result)) { throw 'EXE self-test failed' }
+          $report = Get-Content $result -Raw | ConvertFrom-Json
+          if (-not $report.ok) { throw 'EXE self-test reported failure' }
+      - name: Upload verified Windows x64 EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: LocalLeanIDE-Windows-x64
+          path: |
+            ${{ runner.temp }}/LocalLeanIDE.exe
+            ${{ runner.temp }}/exe-test/selftest.json
+          if-no-files-found: error
