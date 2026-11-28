@@ -12,6 +12,18 @@ from proof_check import verify
 
 
 class IDE:
+    BG = "#171a21"
+    PANEL = "#202631"
+    PANEL_ALT = "#252d39"
+    EDITOR_BG = "#171d27"
+    BORDER = "#303a49"
+    TEXT = "#e6edf3"
+    MUTED = "#93a1b2"
+    ACCENT = "#4f9cf9"
+    ACCENT_HOVER = "#3988e8"
+    GREEN = "#3fb98b"
+    RED = "#f07878"
+
     def __init__(self, root, file=None, payload_path=None):
         self.root = root
         self.file = None
@@ -28,68 +40,300 @@ class IDE:
         self.runtime_install_queue = queue.Queue()
         self.startup_progress = None
         self.verify_button = None
+        self.cancel_button = None
         self.live_button = None
-        self.status = tk.StringVar(value="粘贴或打开证明代码，点击验证证明")
-        root.title("大学数学证明验证器")
-        root.geometry("1050x700")
-        root.minsize(650, 420)
+        self.runtime_badge = None
+        self.file_label = None
+        self.cursor_info = tk.StringVar(value="Ln 1  Col 1")
+        self.status = tk.StringVar(value="粘贴或打开 Lean 代码，开始验证")
+        self._configure_theme()
 
-        bar = ttk.Frame(root, padding=4)
-        bar.pack(fill="x")
-        for label, command in (
-            ("新建", self.new_file), ("打开", self.open_file),
-            ("保存", self.save), ("验证证明", self.start_verify), ("取消验证", self.cancel_verify),
-            ("实时目标（可信代码）", self.restart), ("复制报告", self.copy_report), ("版本", self.runtime_info)):
-            button = ttk.Button(bar, text=label, command=command)
-            button.pack(side="left", padx=2)
-            if label == "验证证明":
-                self.verify_button = button
-            elif label == "实时目标（可信代码）":
-                self.live_button = button
+        root.title("Local Lean IDE — 大学数学证明工作台")
+        root.geometry("1180x760")
+        root.minsize(900, 600)
+        root.configure(bg=self.BG)
 
-        panes = ttk.Panedwindow(root, orient="horizontal")
-        panes.pack(fill="both", expand=True, padx=5, pady=3)
-        left = ttk.Frame(panes)
-        right = ttk.Frame(panes)
+        app = ttk.Frame(root, style="App.TFrame", padding=(14, 0, 14, 0))
+        app.pack(fill="both", expand=True)
+
+        header = ttk.Frame(app, style="App.TFrame", padding=(2, 16, 2, 12))
+        header.pack(fill="x")
+        brand = ttk.Frame(header, style="App.TFrame")
+        brand.pack(side="left", fill="x", expand=True)
+        ttk.Label(brand, text="Lean Proof Studio", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(
+            brand,
+            text="Lean 4  ·  Mathlib  ·  本地形式化证明工作台",
+            style="Subtitle.TLabel"
+        ).pack(anchor="w", pady=(3, 0))
+        self.runtime_badge = ttk.Label(
+            header,
+            text="环境就绪" if self.runtime_ready else "环境初始化中",
+            style="ReadyBadge.TLabel" if self.runtime_ready else "PendingBadge.TLabel",
+            padding=(12, 6)
+        )
+        self.runtime_badge.pack(side="right", padx=(10, 0))
+
+        toolbar = ttk.Frame(app, style="Toolbar.TFrame", padding=(10, 8))
+        toolbar.pack(fill="x", pady=(0, 10))
+        for label, command, style_name in (
+            ("＋ 新建", self.new_file, "Tool.TButton"),
+            ("打开", self.open_file, "Tool.TButton"),
+            ("保存", self.save, "Tool.TButton"),
+        ):
+            ttk.Button(toolbar, text=label, command=command, style=style_name).pack(
+                side="left", padx=(0, 5)
+            )
+        ttk.Separator(toolbar, orient="vertical").pack(
+            side="left", fill="y", padx=8, pady=3
+        )
+        self.verify_button = ttk.Button(
+            toolbar, text="▶  验证证明", command=self.start_verify,
+            style="Accent.TButton"
+        )
+        self.verify_button.pack(side="left", padx=(0, 5))
+        self.cancel_button = ttk.Button(
+            toolbar, text="取消验证", command=self.cancel_verify,
+            style="Tool.TButton"
+        )
+        self.cancel_button.pack(side="left", padx=3)
+        ttk.Separator(toolbar, orient="vertical").pack(
+            side="left", fill="y", padx=8, pady=3
+        )
+        self.live_button = ttk.Button(
+            toolbar, text="实时模式", command=self.restart,
+            style="Tool.TButton"
+        )
+        self.live_button.pack(side="left", padx=3)
+        ttk.Button(
+            toolbar, text="复制报告", command=self.copy_report,
+            style="Tool.TButton"
+        ).pack(side="left", padx=3)
+        ttk.Button(
+            toolbar, text="环境信息", command=self.runtime_info,
+            style="Tool.TButton"
+        ).pack(side="right", padx=2)
+
+        panes = ttk.Panedwindow(app, orient="horizontal", style="App.TPanedwindow")
+        panes.pack(fill="both", expand=True, pady=(0, 10))
+        left = ttk.Frame(panes, style="Panel.TFrame", padding=1)
+        right = ttk.Frame(panes, style="App.TFrame")
         panes.add(left, weight=3)
         panes.add(right, weight=2)
-        self.editor = self.text_box(left, editable=True)
-        self.editor.configure(undo=True, font=("Consolas", 13), wrap="none")
-        self.editor.tag_configure("diagnostic", underline=True, foreground="#b42318")
-        ttk.Label(right, text="证明状态 / 审计结果").pack(anchor="w", padx=3)
-        self.goals = self.text_box(right, height=9)
-        self.goals.configure(font=("Consolas", 12))
-        ttk.Label(right, text="诊断（双击跳转）").pack(anchor="w", padx=3)
-        self.diagnostics = tk.Listbox(right, height=7, exportselection=False)
+
+        editor_header = ttk.Frame(left, style="Panel.TFrame", padding=(14, 11))
+        editor_header.pack(fill="x")
+        ttk.Label(editor_header, text="代码编辑器", style="Section.TLabel").pack(side="left")
+        self.file_label = ttk.Label(
+            editor_header, text="未命名文件", style="Muted.TLabel"
+        )
+        self.file_label.pack(side="right")
+        ttk.Separator(left, orient="horizontal").pack(fill="x")
+        self._build_editor(left)
+
+        result_card = ttk.LabelFrame(
+            right, text="  证明状态与公理审计  ",
+            style="Card.TLabelframe", padding=(10, 8)
+        )
+        result_card.pack(fill="both", expand=True, pady=(0, 8))
+        self.goals = self.text_box(result_card, height=9)
+        self.goals.configure(font=("Consolas", 11))
+
+        diagnostics_card = ttk.LabelFrame(
+            right, text="  诊断信息 · 双击跳转  ",
+            style="Card.TLabelframe", padding=(10, 8)
+        )
+        diagnostics_card.pack(fill="both", expand=True, pady=(0, 8))
+        self.diagnostics = tk.Listbox(
+            diagnostics_card, height=7, exportselection=False,
+            bg=self.EDITOR_BG, fg=self.TEXT, selectbackground="#315d91",
+            selectforeground="#ffffff", highlightthickness=1,
+            highlightbackground=self.BORDER, highlightcolor=self.ACCENT,
+            relief="flat", borderwidth=0, activestyle="none",
+            font=("Consolas", 10), padx=8, pady=6
+        )
         self.diagnostics.pack(fill="both", expand=True)
         self.diagnostics.bind("<Double-Button-1>", self.jump_diagnostic)
-        ttk.Label(right, text="完整验证输出").pack(anchor="w", padx=3)
-        self.log = self.text_box(right, height=5)
-        ttk.Label(root, textvariable=self.status, padding=5).pack(fill="x")
-        self.startup_progress = ttk.Progressbar(root, mode="indeterminate")
+
+        log_card = ttk.LabelFrame(
+            right, text="  详细输出  ",
+            style="Card.TLabelframe", padding=(10, 8)
+        )
+        log_card.pack(fill="both", expand=True)
+        self.log = self.text_box(log_card, height=5)
+        self.log.configure(font=("Consolas", 9))
+
+        statusbar = ttk.Frame(app, style="Status.TFrame", padding=(12, 7))
+        statusbar.pack(fill="x", pady=(0, 12))
+        ttk.Label(
+            statusbar, textvariable=self.status, style="Status.TLabel"
+        ).pack(side="left", fill="x", expand=True)
+        ttk.Label(
+            statusbar, textvariable=self.cursor_info, style="Muted.TLabel"
+        ).pack(side="right", padx=(12, 0))
+        self.startup_progress = ttk.Progressbar(
+            statusbar, mode="indeterminate", length=130,
+            style="Lean.Horizontal.TProgressbar"
+        )
 
         self.editor.bind("<<Modified>>", self.on_modified)
         self.editor.bind("<KeyRelease>", self.cursor_event)
         self.editor.bind("<ButtonRelease-1>", self.cursor_event)
-        root.bind("<Control-s>", lambda e: self.save())
-        root.bind("<Control-o>", lambda e: self.open_file())
-        root.bind("<Control-n>", lambda e: self.new_file())
-        root.bind("<F5>", lambda e: self.start_verify())
+        self.editor.bind("<Configure>", lambda event: self._refresh_line_numbers())
+        self.line_numbers.bind(
+            "<MouseWheel>",
+            lambda event: self.editor.yview_scroll(int(-1 * (event.delta / 120)), "units")
+        )
+        root.bind("<Control-s>", lambda event: self.save())
+        root.bind("<Control-o>", lambda event: self.open_file())
+        root.bind("<Control-n>", lambda event: self.new_file())
+        root.bind("<F5>", lambda event: self.start_verify())
         root.protocol("WM_DELETE_WINDOW", self.quit)
         root.after(40, self.poll)
+
         if payload_path:
             self.verify_button.configure(state="disabled")
             self.live_button.configure(state="disabled")
-            self.startup_progress.pack(fill="x", padx=5, pady=(0, 5))
+            self.startup_progress.pack(side="right", padx=(12, 0))
             self.startup_progress.start(12)
-            self.status.set("界面已启动，正在后台准备 Lean 4 与 Mathlib；首次安装只需一次")
-            threading.Thread(target=self.install_runtime, args=(payload_path,), daemon=True).start()
+            self.status.set("界面已启动，正在后台准备 Lean 4 与 Mathlib")
+            threading.Thread(
+                target=self.install_runtime, args=(payload_path,), daemon=True
+            ).start()
+
         if file:
             self.load(Path(file))
         else:
             self.editor.insert("1.0", "import Mathlib\n\n")
             self.saved_text = self.text()
             self.editor.edit_modified(False)
+            self._refresh_line_numbers()
+            self._update_cursor_info()
+        self.title()
+
+    def _configure_theme(self):
+        style = ttk.Style(self.root)
+        try:
+            if "clam" in style.theme_names():
+                style.theme_use("clam")
+        except tk.TclError:
+            pass
+
+        style.configure(".", font=("Segoe UI", 10))
+        style.configure("App.TFrame", background=self.BG)
+        style.configure("Panel.TFrame", background=self.PANEL)
+        style.configure("Toolbar.TFrame", background=self.PANEL, relief="flat")
+        style.configure("Status.TFrame", background=self.PANEL_ALT)
+        style.configure("Title.TLabel", background=self.BG, foreground=self.TEXT,
+                        font=("Segoe UI Semibold", 19))
+        style.configure("Subtitle.TLabel", background=self.BG, foreground=self.MUTED,
+                        font=("Segoe UI", 9))
+        style.configure("Section.TLabel", background=self.PANEL, foreground=self.TEXT,
+                        font=("Segoe UI Semibold", 10))
+        style.configure("Muted.TLabel", background=self.PANEL, foreground=self.MUTED,
+                        font=("Segoe UI", 9))
+        style.configure("Status.TLabel", background=self.PANEL_ALT, foreground="#c7d0dc",
+                        font=("Segoe UI", 9))
+        style.configure("ReadyBadge.TLabel", background="#173d35", foreground="#77d6b2",
+                        font=("Segoe UI Semibold", 9))
+        style.configure("PendingBadge.TLabel", background="#493b1e", foreground="#f0c674",
+                        font=("Segoe UI Semibold", 9))
+        style.configure("Card.TLabelframe", background=self.PANEL,
+                        bordercolor=self.BORDER, borderwidth=1, relief="solid")
+        style.configure("Card.TLabelframe.Label", background=self.PANEL,
+                        foreground="#cbd5e1", font=("Segoe UI Semibold", 9))
+        style.configure("TSeparator", background=self.BORDER)
+        style.configure("TPanedwindow", background=self.BG)
+        style.configure("Tool.TButton", background=self.PANEL_ALT, foreground=self.TEXT,
+                        bordercolor=self.BORDER, padding=(12, 7), relief="flat",
+                        font=("Segoe UI", 9))
+        style.map("Tool.TButton",
+                  background=[("disabled", self.PANEL), ("pressed", "#303b4b"),
+                              ("active", "#303b4b")],
+                  foreground=[("disabled", "#687587"), ("!disabled", self.TEXT)])
+        style.configure("Accent.TButton", background=self.ACCENT, foreground="#ffffff",
+                        bordercolor=self.ACCENT, padding=(16, 7), relief="flat",
+                        font=("Segoe UI Semibold", 9))
+        style.map("Accent.TButton",
+                  background=[("disabled", "#34465d"), ("pressed", "#347fcf"),
+                              ("active", self.ACCENT_HOVER)],
+                  foreground=[("disabled", "#9ba9ba"), ("!disabled", "#ffffff")])
+        style.configure("TProgressbar", background=self.ACCENT, troughcolor=self.PANEL_ALT,
+                        bordercolor=self.PANEL_ALT, lightcolor=self.ACCENT,
+                        darkcolor=self.ACCENT)
+        style.configure("Lean.Horizontal.TProgressbar", background=self.ACCENT,
+                        troughcolor=self.PANEL_ALT, bordercolor=self.PANEL_ALT)
+
+    def _build_editor(self, parent):
+        shell = ttk.Frame(parent, style="Panel.TFrame")
+        shell.pack(fill="both", expand=True)
+        shell.rowconfigure(0, weight=1)
+        shell.columnconfigure(1, weight=1)
+
+        self.line_numbers = tk.Text(
+            shell, width=5, padx=10, pady=10, wrap="none",
+            bg=self.PANEL, fg="#718096", font=("Consolas", 11),
+            relief="flat", borderwidth=0, highlightthickness=0,
+            takefocus=0, state="disabled"
+        )
+        self.editor = tk.Text(
+            shell, undo=True, wrap="none", padx=14, pady=10,
+            bg=self.EDITOR_BG, fg=self.TEXT, insertbackground="#ffffff",
+            selectbackground="#315d91", selectforeground="#ffffff",
+            font=("Consolas", 11), relief="flat", borderwidth=0,
+            highlightthickness=1, highlightbackground=self.BORDER,
+            highlightcolor=self.ACCENT, tabs=("4c",)
+        )
+        self.editor_scroll = ttk.Scrollbar(
+            shell, orient="vertical", command=self.editor.yview
+        )
+        self.editor_xscroll = ttk.Scrollbar(
+            shell, orient="horizontal", command=self.editor.xview
+        )
+        self.editor.configure(
+            yscrollcommand=self._on_editor_scroll,
+            xscrollcommand=self.editor_xscroll.set
+        )
+        self.line_numbers.grid(row=0, column=0, sticky="ns")
+        self.editor.grid(row=0, column=1, sticky="nsew")
+        self.editor_scroll.grid(row=0, column=2, sticky="ns")
+        self.editor_xscroll.grid(row=1, column=1, sticky="ew")
+        self.editor.tag_configure("diagnostic", underline=True, foreground=self.RED)
+        self.editor.tag_configure("current_line", background="#202a38")
+        self.editor.tag_lower("current_line")
+
+    def _on_editor_scroll(self, first, last):
+        self.editor_scroll.set(first, last)
+        self.line_numbers.yview_moveto(first)
+
+    def _refresh_line_numbers(self):
+        if not hasattr(self, "editor") or not self.editor.winfo_exists():
+            return
+        line_count = int(self.editor.index("end-1c").split(".")[0])
+        content = "\n".join(str(number) for number in range(1, line_count + 1))
+        self.line_numbers.configure(state="normal")
+        self.line_numbers.delete("1.0", "end")
+        self.line_numbers.insert("1.0", content)
+        self.line_numbers.configure(state="disabled")
+        self.line_numbers.yview_moveto(self.editor.yview()[0])
+
+    def _update_cursor_info(self):
+        if not hasattr(self, "editor") or not self.editor.winfo_exists():
+            return
+        line, column = self.editor.index("insert").split(".")
+        self.cursor_info.set("Ln {}  Col {}".format(line, int(column) + 1))
+        self.editor.tag_remove("current_line", "1.0", "end")
+        self.editor.tag_add("current_line", line + ".0", line + ".end")
+
+    def _set_runtime_badge(self, ready, error=False):
+        if not self.runtime_badge:
+            return
+        if error:
+            self.runtime_badge.configure(text="环境异常", style="PendingBadge.TLabel")
+        elif ready:
+            self.runtime_badge.configure(text="Lean 环境就绪", style="ReadyBadge.TLabel")
+        else:
+            self.runtime_badge.configure(text="环境初始化中", style="PendingBadge.TLabel")
 
     def install_runtime(self, executable):
         """Install the large Lean/Mathlib payload without blocking the GUI."""
@@ -102,9 +346,16 @@ class IDE:
 
     @staticmethod
     def text_box(parent, editable=False, height=10):
-        frame = ttk.Frame(parent)
+        frame = ttk.Frame(parent, style="Panel.TFrame")
         frame.pack(fill="both", expand=True)
-        widget = tk.Text(frame, height=height, wrap="word", padx=5, pady=4)
+        widget = tk.Text(
+            frame, height=height, wrap="word", padx=10, pady=8,
+            bg="#171d27", fg="#dce5ef", insertbackground="#ffffff",
+            selectbackground="#315d91", selectforeground="#ffffff",
+            relief="flat", borderwidth=0, highlightthickness=1,
+            highlightbackground="#303a49", highlightcolor="#4f9cf9",
+            font=("Segoe UI", 10)
+        )
         scrollbar = ttk.Scrollbar(frame, command=widget.yview)
         widget.configure(yscrollcommand=scrollbar.set)
         scrollbar.pack(side="right", fill="y")
@@ -133,9 +384,11 @@ class IDE:
         return self.editor.get("1.0", "end-1c")
 
     def title(self):
-        name = str(self.file) if self.file else "Untitled"
+        name = str(self.file) if self.file else "未命名文件"
         dirty = "*" if self.text() != self.saved_text else ""
         self.root.title(dirty + name + " — Local Lean IDE")
+        if self.file_label is not None:
+            self.file_label.configure(text=(self.file.name if self.file else "未命名文件") + dirty)
 
     def confirm_discard(self):
         if self.text() == self.saved_text:
@@ -178,6 +431,8 @@ class IDE:
         self.editor.edit_reset()
         self.editor.edit_modified(False)
         self.saved_text = text
+        self._refresh_line_numbers()
+        self._update_cursor_info()
         self.title()
         self.show(self.goals, "")
         self.show(self.log, "")
@@ -257,6 +512,8 @@ class IDE:
         if not self.editor.edit_modified():
             return
         self.editor.edit_modified(False)
+        self._refresh_line_numbers()
+        self._update_cursor_info()
         self.title()
         self.clear_diagnostics()
         self.cancel_verify()
@@ -280,6 +537,7 @@ class IDE:
             self.schedule_goal()
 
     def cursor_event(self, event=None):
+        self._update_cursor_info()
         cursor = self.editor.index("insert")
         if cursor != self.last_cursor:
             self.last_cursor = cursor
@@ -406,11 +664,13 @@ class IDE:
                     self.startup_progress.pack_forget()
                     self.verify_button.configure(state="normal")
                     self.live_button.configure(state="normal")
-                    self.status.set("Lean 4 与 Mathlib 已就绪，可以验证证明")
+                    self._set_runtime_badge(True)
+                    self.status.set("Lean 4 与 Mathlib 已就绪，可以开始验证")
                 else:
                     self.runtime_ready = False
                     self.startup_progress.stop()
                     self.startup_progress.pack_forget()
+                    self._set_runtime_badge(False, error=True)
                     self.show(self.log, str(payload_result))
                     self.status.set("数学环境初始化失败，验证功能不可用")
                     messagebox.showerror("Lean 环境初始化失败", str(payload_result))
