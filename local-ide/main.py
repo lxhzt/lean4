@@ -398,17 +398,25 @@ def main():
     parser = argparse.ArgumentParser(description="Local Lean IDE")
     parser.add_argument("file", nargs="?")
     parser.add_argument("--self-test", metavar="REPORT", help=argparse.SUPPRESS)
+    parser.add_argument("--cache-self-test", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--payload", help=argparse.SUPPRESS)
     args = parser.parse_args()
     try:
+        payload_result = None
         if args.payload:
             from payload import load_payload
             # The runtime is installed once into a persistent data directory.
             # It is intentionally not removed when the GUI exits.
-            load_payload(args.payload, show_progress=not bool(args.self_test))
+            payload_result = load_payload(
+                args.payload, show_progress=not bool(args.self_test or args.cache_self_test))
+        if args.cache_self_test:
+            if payload_result is None or not payload_result.cache_hit:
+                raise RuntimeError("Persistent Lean/Mathlib cache was not reused on the second launch.")
+            print("Persistent Lean/Mathlib cache reused:", payload_result.runtime_dir)
+            return 0
         if args.self_test:
             from selftest import run
-            return run(args.self_test, IDE)
+            return run(args.self_test, IDE, payload_result)
         root = tk.Tk()
         IDE(root, args.file)
         root.mainloop()
