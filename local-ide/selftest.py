@@ -9,13 +9,12 @@ from lean_backend import LeanBackend
 from runtime import LeanRuntime
 
 
-def run(report_path):
+def run(report_path, IDE):
     report = {"ok": False}
     backend = None
     root = None
     try:
         import tkinter as tk
-        from main import IDE
         runtime = LeanRuntime()
         report["runtime"] = str(runtime.root)
         events = []
