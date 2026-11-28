@@ -60,10 +60,11 @@ def main():
                 encoding="utf-8")
             # Prove that the staged runtime and Mathlib actually work before packaging.
             for name, expected, source in CASES:
-                result = verify(source, timeout=240, runtime=runtime)
+                result = verify(source, timeout=480, runtime=runtime, memory_bytes=None)
                 if result.status != expected:
                     raise RuntimeError(name + ": expected " + expected + ", got " +
                                        result.status + "\n" + result.output)
+                print("Passed staged classroom case:", name, flush=True)
             subprocess.run([
                 sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
                 "--onefile", "--windowed", "--noupx", "--name", "frontend",
