@@ -46,9 +46,10 @@ version upgrades without mixing Lean and Mathlib files.
 
 The Mathlib archive must remain beside the EXE and must come from the same
 build. The embedded manifest stores its filename, size, SHA-256 identity,
-Mathlib manifest digest, and bundle identity. The installer verifies the
-archive size and manifest before installation; ZIP CRCs are checked as
-files are extracted.
+Mathlib manifest digest, and bundle identity. On first install or repair,
+the installer verifies the archive size, manifest digest, and full archive
+SHA-256; ZIP CRCs are also checked as files are extracted. These expensive
+checks are skipped on a normal cached launch.
 
 This is a two-file portable distribution, not a single-file EXE. No
 separately installed Lean, Elan, Python, VS Code, or network connection is
