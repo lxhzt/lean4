@@ -161,6 +161,24 @@ def _manifest_digest(mathlib_archive):
     return hashlib.sha256(data).hexdigest()
 
 
+
+
+def _sha256_file(path, progress=None):
+    digest = hashlib.sha256()
+    total = Path(path).stat().st_size
+    done = 0
+    with Path(path).open("rb") as stream:
+        while True:
+            chunk = stream.read(8 * 1024 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+            done += len(chunk)
+            if progress is not None:
+                progress("正在校验 Mathlib 数据包", done, total)
+    return digest.hexdigest()
+
+
 def _valid_install(runtime_dir, metadata, executable, mathlib_archive):
     marker_path = runtime_dir / ".install-complete.json"
     try:
@@ -192,14 +210,12 @@ def load_payload(executable, show_progress=True):
     mathlib_archive = executable.with_name(metadata["filename"])
     if not mathlib_archive.is_file():
         raise FileNotFoundError(
-            "Mathlib 数据包必须与 EXE 放在同一个文件夹：\\n" + str(mathlib_archive)
+            "Mathlib 数据包必须与 EXE 放在同一个文件夹：\n" + str(mathlib_archive)
         )
     archive_stat = mathlib_archive.stat()
     expected_size = metadata.get("mathlib_archive_size")
     if expected_size is not None and archive_stat.st_size != expected_size:
         raise OSError("Mathlib ZIP 大小与当前 EXE 版本不匹配，请重新下载完整构建附件。")
-    if _manifest_digest(mathlib_archive) != metadata.get("mathlib_manifest_sha256"):
-        raise OSError("Mathlib manifest 与当前 EXE 不匹配，请确认两个文件来自同一次构建。")
 
     data_root = _data_root(executable)
     runtimes = data_root / "runtimes"
@@ -210,19 +226,27 @@ def load_payload(executable, show_progress=True):
         configure_runtime(runtime_dir / "lean")
         return PayloadResult(runtime_dir=runtime_dir, cache_hit=True)
 
-    # An incomplete install can be discarded; a complete older version is kept
-    # until the new version has been staged and validated.
     stage = runtimes / (metadata["bundle_id"] + ".installing-" + str(os.getpid()))
     for stale in runtimes.glob(metadata["bundle_id"] + ".installing-*"):
         if stale != stage:
             shutil.rmtree(stale, ignore_errors=True)
     if stage.exists():
         shutil.rmtree(stage, ignore_errors=True)
-    stage.mkdir(parents=True)
+
     splash = None
     try:
         if show_progress:
             splash = _ProgressWindow()
+
+        # Verify the exact companion archive before installing it. This is
+        # done only on first install or repair, never on a normal cached launch.
+        if _manifest_digest(mathlib_archive) != metadata["mathlib_manifest_sha256"]:
+            raise OSError("Mathlib manifest 与当前 EXE 不匹配，请确认两个文件来自同一次构建。")
+        archive_sha = _sha256_file(mathlib_archive, splash.update if splash else None)
+        if archive_sha != metadata["mathlib_archive_sha256"]:
+            raise OSError("Mathlib ZIP 的 SHA-256 校验失败，请重新下载完整构建附件。")
+
+        stage.mkdir(parents=True)
         if splash:
             splash.update("正在释放内置 Lean 4 运行环境……", 0, 1)
         _extract_checked(executable, stage, splash.update if splash else None,
@@ -264,7 +288,8 @@ def load_payload(executable, show_progress=True):
             splash.update("初始化完成，正在启动界面……", 1, 1)
         return PayloadResult(runtime_dir=runtime_dir, cache_hit=False)
     except BaseException:
-        shutil.rmtree(stage, ignore_errors=True)
+        if stage.exists():
+            shutil.rmtree(stage, ignore_errors=True)
         raise
     finally:
         if splash:
