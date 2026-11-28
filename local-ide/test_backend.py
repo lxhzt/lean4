@@ -33,7 +33,7 @@ def fake_runtime(directory):
     for name in ("lean", "lake"):
         (root / "bin" / (name + (".exe" if os.name == "nt" else ""))).touch()
     (root / "lib" / "lean" / "Init.olean").touch()
-    return LeanRuntime(root)
+    return LeanRuntime(root, require_mathlib=False)
 
 
 class ProtocolTests(unittest.TestCase):
