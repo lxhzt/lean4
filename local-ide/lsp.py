@@ -32,11 +32,11 @@ def read_message(stream):
 
 
 class Transport:
-    def __init__(self, command, cwd):
+    def __init__(self, command, cwd, env=None):
         self.events = queue.Queue()
         self.outgoing = queue.Queue()
         self.process = subprocess.Popen(
-            command, cwd=str(cwd), stdin=subprocess.PIPE,
+            command, cwd=str(cwd), env=env, stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
