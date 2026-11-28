@@ -6,10 +6,17 @@ from pathlib import Path, PurePosixPath
 import shutil
 import tempfile
 import tkinter as tk
+from dataclasses import dataclass
 from tkinter import ttk
 import zipfile
 
 from runtime import LeanRuntime, configure_runtime
+
+
+@dataclass(frozen=True)
+class PayloadResult:
+    runtime_dir: Path
+    cache_hit: bool
 
 
 class _ProgressWindow:
@@ -198,7 +205,7 @@ def load_payload(executable, show_progress=True):
     runtime_dir = target / "runtime"
     if _valid_install(runtime_dir, metadata, executable, mathlib_archive):
         configure_runtime(runtime_dir / "lean")
-        return runtime_dir
+        return PayloadResult(runtime_dir=runtime_dir, cache_hit=True)
 
     # An incomplete install can be discarded; a complete older version is kept
     # until the new version has been staged and validated.
@@ -244,7 +251,7 @@ def load_payload(executable, show_progress=True):
         configure_runtime(runtime_dir / "lean")
         if splash:
             splash.update("初始化完成，正在启动界面……", 1, 1)
-        return runtime_dir
+        return PayloadResult(runtime_dir=runtime_dir, cache_hit=False)
     except BaseException:
         shutil.rmtree(stage, ignore_errors=True)
         raise
