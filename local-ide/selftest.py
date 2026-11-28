@@ -11,7 +11,7 @@ from lean_backend import LeanBackend
 from runtime import LeanRuntime
 
 
-def run(report_path, IDE):
+def run(report_path, IDE, payload_result=None):
     report = {"ok": False}
     backend = None
     root = None
@@ -19,6 +19,11 @@ def run(report_path, IDE):
         import tkinter as tk
         runtime = LeanRuntime()
         report["runtime"] = str(runtime.root)
+        marker = runtime.root / ".install-complete.json"
+        report["runtime_persistent_marker"] = marker.is_file()
+        report["runtime_cache_hit_on_first_launch"] = bool(payload_result and payload_result.cache_hit)
+        if not marker.is_file():
+            raise RuntimeError("Persistent runtime completion marker is missing")
         events = []
         with tempfile.TemporaryDirectory(prefix="lean-ide-test-") as tmp:
             file = Path(tmp) / "Check.lean"
