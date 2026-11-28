@@ -70,10 +70,16 @@ jobs:
           # sidecar artifacts (.olean.private) are materialized as well.
           & "$env:LEAN_RUNTIME/bin/lake.exe" build Mathlib
           if ($LASTEXITCODE -ne 0) { throw 'Full Mathlib build failed' }
+          # Ensure module-system sidecars for the actual teaching workload exist.
+          & "$env:LEAN_RUNTIME/bin/lake.exe" build Mathlib.LinearAlgebra.Eigenspace.Charpoly:olean.private
+          if ($LASTEXITCODE -ne 0) { throw 'Charpoly private module artifact build failed' }
+          $sidecar = Join-Path $env:MATHLIB_ROOT '.lake/build/lib/lean/Mathlib/LinearAlgebra/Eigenspace/Charpoly.olean.private'
+          if (-not (Test-Path $sidecar)) { throw "Required source sidecar missing: $sidecar" }
+          Write-Host "Charpoly private sidecar size: $((Get-Item $sidecar).Length) bytes"
           & "$env:LEAN_RUNTIME/bin/lake.exe" build Cli
           if ($LASTEXITCODE -ne 0) { throw 'Cli build failed' }
           Set-Content -Path "$env:RUNNER_TEMP/MathlibSmoke.lean" -Value "import Mathlib" -Encoding utf8
-          & "$env:LEAN_RUNTIME/bin/lake.exe" env lean "$env:RUNNER_TEMP/MathlibSmoke.lean"
+          & "$env:LEAN_RUNTIME/bin/lake.exe" env lean -o "$env:RUNNER_TEMP/MathlibSmoke.olean" "$env:RUNNER_TEMP/MathlibSmoke.lean"
           if ($LASTEXITCODE -ne 0) { throw 'Standalone Mathlib import smoke test failed' }
           if (Test-Path $env:MATHLIB_CACHE_DIR) {
             Remove-Item -Recurse -Force $env:MATHLIB_CACHE_DIR
