@@ -1,4 +1,4 @@
-# Local Lean IDE (prototype v0.2)
+# Local Lean IDE (Windows standalone build candidate)
 
 Standalone Tk desktop editor with a private, replaceable Lean 4 distribution.
 No modifications to Lean's compiler, kernel, Lake or language server.
@@ -23,9 +23,37 @@ The application always launches absolute paths inside runtime/lean.
 It does not fall back to PATH, Elan, or a separately installed Lean.
 A missing or incomplete runtime produces an explicit startup error.
 Only the packaging machine needs an existing complete Lean distribution.
-The end-user still needs Python 3.10+ with Tk; no pip packages are required.
+The source-mode prototype requires Python 3.10+ with Tk. The Windows EXE build embeds Python/Tk and Lean; target users should not install them separately.
 
-## Build the bundle
+## Windows x64 EXE (release target)
+
+The workflow .github/workflows/local-ide-windows.yml runs Windows builds
+on the local-ide branch, with pinned upstream Lean v4.36.0 and
+PyInstaller. It uses the full upstream Windows release rather than
+building this fork's development branch. It builds one LocalLeanIDE.exe
+that extracts a private runtime automatically on launch; no Python,
+Lean, Elan or Lake installation is expected on the user's machine.
+The EXE is unsigned. Windows SmartScreen and endpoint security policies
+may warn or block it.
+
+From a Windows x64 build machine, after installing Python 3.12/Tk and
+PyInstaller 6.19.0 and extracting a complete Windows Lean distribution:
+
+    python local-ide/build_windows.py --runtime "D:\Lean\lean-4.36.0-windows" --output LocalLeanIDE.exe
+
+The workflow requires unit tests, a bundled Lean CLI smoke test, and
+an executable self-test with a restricted PATH and invalid inherited
+Lean environment settings. It tests actual Tk construction, Lean LSP
+initialization, goal queries and diagnostics. Only after success does it
+upload the EXE and selftest.json as an Actions artifact.
+
+A hosted Windows Server runner is NOT a clean Windows 10/11 desktop
+compatibility certification. A release requires testing the same EXE
+on offline, ordinary-user Windows 10 x64 and Windows 11 x64 VMs without
+Lean/Python/Elan installed. ARM64 and x86 are not certified. No completed
+Windows build or VM certification is claimed in this source tree.
+
+## Build the source-mode bundle
 
 On the local-ide branch, package a complete native Lean distribution
 (extracted release or fully built and prepared toolchain):
@@ -107,7 +135,7 @@ test; the IDE itself still needs manual GUI/LSP integration testing.
 
 Single-document editor, live diagnostics and plain proof goals, logs,
 file management and restart. Syntax highlighting, completion, tabs,
-Unicode shortcuts, rich widgets, Python/Tk bundling and a native installer
-are future work. Native binary bundles are not committed to Git; build
-them with bundle.py. No live Lean or GUI test was run in the authoring
-environment.
+Unicode shortcuts, rich widgets and a native installer are future work.
+Native binary bundles are not committed to Git. Build the EXE with
+build_windows.py or use the source-mode bundle.py. No live Lean or GUI
+test was run in the authoring environment.
