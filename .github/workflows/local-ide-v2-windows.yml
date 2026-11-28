@@ -1,0 +1,104 @@
+name: University Proof Checker v2 - Windows EXE
+on:
+  push:
+    branches: [local-ide-v2]
+    paths:
+      - 'local-ide/**'
+      - '.github/workflows/local-ide-v2-windows.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: local-ide-v2-windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    env:
+      LEAN_VERSION: v4.36.0
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            local-ide
+            LICENSE
+            LICENSES
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Python unit tests
+        run: python -m unittest discover -s local-ide -v
+      - name: Acquire matching Lean and Mathlib
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = Join-Path $env:RUNNER_TEMP 'lean-v2-input'
+          New-Item -ItemType Directory -Force $base | Out-Null
+          gh release download $env:LEAN_VERSION --repo leanprover/lean4 --pattern '*-windows.zip' --dir $base
+          if ($LASTEXITCODE -ne 0) { throw 'Lean release download failed' }
+          $archive = @(Get-ChildItem $base -Filter '*.zip')
+          if ($archive.Count -ne 1) { throw 'Expected exactly one Windows x64 release archive' }
+          Expand-Archive -LiteralPath $archive[0].FullName -DestinationPath "$base/extracted"
+          Remove-Item $archive[0].FullName -Force
+          $root = @(Get-ChildItem "$base/extracted" -Directory | Where-Object { Test-Path "$($_.FullName)/bin/lean.exe" })
+          if ($root.Count -ne 1) { throw 'Expected exactly one toolchain root' }
+          $runtime = $root[0].FullName
+          git clone --depth 1 --branch $env:LEAN_VERSION https://github.com/leanprover-community/mathlib4.git "$base/mathlib"
+          if ($LASTEXITCODE -ne 0) { throw 'Mathlib clone failed' }
+          $expected = "leanprover/lean4:$env:LEAN_VERSION"
+          if ((Get-Content "$base/mathlib/lean-toolchain" -Raw).Trim() -ne $expected) { throw 'Lean / Mathlib version mismatch' }
+          "LEAN_RUNTIME=$runtime" >> $env:GITHUB_ENV
+          "MATHLIB_ROOT=$base/mathlib" >> $env:GITHUB_ENV
+          "MATHLIB_CACHE_DIR=$base/cache-downloads" >> $env:GITHUB_ENV
+          "$runtime/bin" >> $env:GITHUB_PATH
+      - name: Populate full Mathlib and dependencies cache
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location $env:MATHLIB_ROOT
+          & "$env:LEAN_RUNTIME/bin/lake.exe" exe cache get
+          if ($LASTEXITCODE -ne 0) { throw 'Mathlib cache retrieval failed' }
+          & "$env:LEAN_RUNTIME/bin/lake.exe" build Cli
+          if ($LASTEXITCODE -ne 0) { throw 'Cli build failed' }
+          if (Test-Path $env:MATHLIB_CACHE_DIR) {
+            Remove-Item -Recurse -Force $env:MATHLIB_CACHE_DIR
+          }
+      - name: Build single EXE with full Mathlib
+        shell: pwsh
+        run: |
+          python -m pip install pyinstaller==6.19.0
+          if ($LASTEXITCODE -ne 0) { throw 'PyInstaller installation failed' }
+          python local-ide/build_windows.py --runtime "$env:LEAN_RUNTIME" --mathlib "$env:MATHLIB_ROOT" --output "$env:RUNNER_TEMP/LocalLeanIDE-v2.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'EXE build failed' }
+      - name: Test exact standalone EXE with no installed Lean on PATH
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Remove-Item -Recurse -Force "$env:RUNNER_TEMP/lean-v2-input"
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:LEAN_SYSROOT = 'Z:\nonexistent'
+          $env:LEAN_PATH = 'Z:\nonexistent'
+          $env:ELAN_TOOLCHAIN = 'nonexistent'
+          $report = "$env:RUNNER_TEMP/v2-selftest.json"
+          $p = Start-Process -FilePath "$env:RUNNER_TEMP/LocalLeanIDE-v2.exe" -ArgumentList @('--self-test', ('"' + $report + '"')) -PassThru
+          if (-not $p.WaitForExit(2700000)) { Stop-Process -Id $p.Id -Force; throw 'Packaged test timeout' }
+          if (Test-Path $report) { Get-Content $report }
+          if ($p.ExitCode -ne 0 -or -not (Test-Path $report)) { throw 'Packaged EXE test failed' }
+          if (-not (Get-Content $report -Raw | ConvertFrom-Json).ok) { throw 'Packaged audit reported failure' }
+          Get-FileHash "$env:RUNNER_TEMP/LocalLeanIDE-v2.exe" -Algorithm SHA256 | Format-List
+      - name: Upload tested v2 candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: LocalLeanIDE-v2-Windows-x64
+          compression-level: 0
+          path: |
+            ${{ runner.temp }}/LocalLeanIDE-v2.exe
+            ${{ runner.temp }}/v2-selftest.json
+          if-no-files-found: error
