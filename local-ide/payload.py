@@ -183,15 +183,12 @@ def _valid_install(runtime_dir, metadata, executable, mathlib_archive):
     marker_path = runtime_dir / ".install-complete.json"
     try:
         marker = json.loads(marker_path.read_text(encoding="utf-8"))
-        exe_stat = executable.stat()
         mathlib_stat = mathlib_archive.stat()
         if marker.get("bundle_id") != metadata["bundle_id"]:
             return False
         if marker.get("mathlib_archive_size") != mathlib_stat.st_size:
             return False
         if marker.get("mathlib_archive_mtime_ns") != mathlib_stat.st_mtime_ns:
-            return False
-        if marker.get("exe_size") != exe_stat.st_size or marker.get("exe_mtime_ns") != exe_stat.st_mtime_ns:
             return False
         if marker.get("mathlib_archive_sha256") != metadata.get("mathlib_archive_sha256"):
             return False
@@ -264,7 +261,6 @@ def load_payload(executable, show_progress=True):
                    "Mathlib" / "LinearAlgebra" / "Eigenspace" / "Charpoly.olean.private")
         if not sidecar.is_file():
             raise OSError("Mathlib 安装不完整：缺少必要的 private 模块文件。")
-        exe_stat = executable.stat()
         mathlib_stat = mathlib_archive.stat()
         marker = {
             "bundle_id": metadata["bundle_id"],
@@ -272,8 +268,6 @@ def load_payload(executable, show_progress=True):
             "mathlib_archive_sha256": metadata["mathlib_archive_sha256"],
             "mathlib_archive_size": mathlib_stat.st_size,
             "mathlib_archive_mtime_ns": mathlib_stat.st_mtime_ns,
-            "exe_size": exe_stat.st_size,
-            "exe_mtime_ns": exe_stat.st_mtime_ns,
         }
         (staged_runtime / ".install-complete.json").write_text(
             json.dumps(marker, indent=2), encoding="utf-8")
