@@ -1,7 +1,7 @@
 name: University Proof Checker v3 - Persistent Windows EXE
 on:
   push:
-    branches: [local-ide-v3]
+    branches: [local-ide-v3, local-ide-v3-ui]
     paths:
       - 'local-ide/**'
       - '.github/workflows/local-ide-v3-windows.yml'

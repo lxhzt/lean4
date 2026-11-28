@@ -1,4 +1,4 @@
-# University mathematics proof checker — v3 candidate
+# University mathematics proof checker — v3 UI candidate
 
 This branch is the independent v3 line, based on the successful v2 candidate.
 The Windows x64 distribution consists of **LocalLeanIDE-v3.exe** and its
@@ -89,6 +89,16 @@ and PyInstaller 6.19.0 (build-time dependencies only).
 The builder creates the EXE and its matching Mathlib ZIP in the same
 directory. Do not rename the ZIP independently: its versioned filename is
 recorded inside the EXE.
+
+## Desktop interface
+
+This branch is based on the v3 functional line and focuses on the desktop
+experience. The Tk/ttk interface uses a dark editor workspace, a dedicated
+line-number gutter, clearer proof-result and diagnostics panels, a compact
+toolbar, runtime readiness indicator, and cursor-position status. The UI
+refresh uses only Python's standard Tk interface and does not add a runtime
+package dependency. The proof engine and packaging behavior are inherited
+from the v3 functional branch.
 
 ## Proof checking
 
