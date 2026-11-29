@@ -1,0 +1,183 @@
+<Window x:Class="LeanUIShowcase.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Lean Proof Studio" Height="900" Width="1480"
+        MinHeight="700" MinWidth="1120"
+        Background="{StaticResource WindowBrush}"
+        WindowStartupLocation="CenterScreen">
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="66"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="30"/>
+        </Grid.RowDefinitions>
+        <Border Grid.Row="0" Background="{StaticResource PanelBrush}" CornerRadius="10" Padding="18,0">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="34" Height="34" CornerRadius="9" Background="#233D5C" Margin="0,0,12,0">
+                        <TextBlock Text="λ" FontSize="24" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Lean Proof Studio" FontSize="16" FontWeight="SemiBold"/>
+                        <TextBlock Text="LOCAL MATHEMATICS WORKSPACE" FontSize="9" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0"/>
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="File" Background="Transparent" BorderThickness="0" Padding="12,8"/>
+                    <Button Content="Edit" Background="Transparent" BorderThickness="0" Padding="12,8"/>
+                    <Button Content="View" Background="Transparent" BorderThickness="0" Padding="12,8"/>
+                    <Button Content="Navigate" Background="Transparent" BorderThickness="0" Padding="12,8"/>
+                    <Button Content="Help" Background="Transparent" BorderThickness="0" Padding="12,8"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Background="#493B1E" CornerRadius="12" Padding="10,5" Margin="0,0,12,0">
+                        <TextBlock Text="● UI PREVIEW · ENGINE OFFLINE" Foreground="{StaticResource WarningBrush}" FontSize="10"/>
+                    </Border>
+                    <Button Content="⚙  Settings" Click="Settings_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+        <Grid Grid.Row="1" Margin="0,12,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="225"/>
+                <ColumnDefinition Width="8"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="8"/>
+                <ColumnDefinition Width="310"/>
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Background="{StaticResource PanelBrush}" CornerRadius="10" Padding="12">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="PROJECT" Foreground="{StaticResource MutedBrush}" FontSize="10" FontWeight="SemiBold" Margin="4,5,0,12"/>
+                        <Border Background="{StaticResource PanelAltBrush}" CornerRadius="7" Padding="10" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="▣  Classroom" FontWeight="SemiBold"/>
+                                <TextBlock Text="      Lean 4 project" Foreground="{StaticResource MutedBrush}" FontSize="10" Margin="0,3,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <TextBox x:Name="SearchBox" Text="⌕  Search files" Background="{StaticResource EditorBrush}" Foreground="{StaticResource MutedBrush}" BorderBrush="{StaticResource BorderBrushSoft}" Padding="8" Margin="0,0,0,14"/>
+                        <TextBlock Text="EXPLORER" Foreground="{StaticResource MutedBrush}" FontSize="10" FontWeight="SemiBold" Margin="4,0,0,8"/>
+                        <TextBlock Text="▾  Classroom" Foreground="{StaticResource MutedBrush}" Margin="4,4"/>
+                        <Button Content="◇  Main.lean" HorizontalContentAlignment="Left" Background="#1B293B" BorderThickness="0" Click="MainFile_Click"/>
+                        <Button Content="◇  Arithmetic.lean" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Click="ArithmeticFile_Click"/>
+                        <Button Content="◇  Logic.lean" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Click="LogicFile_Click"/>
+                        <TextBlock Text="▾  Examples" Foreground="{StaticResource MutedBrush}" Margin="4,12,4,4"/>
+                        <Button Content="◇  NaturalNumbers.lean" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Click="NaturalFile_Click"/>
+                    </StackPanel>
+                    <Border DockPanel.Dock="Bottom" Background="{StaticResource PanelAltBrush}" CornerRadius="7" Padding="10" Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock Text="LOCAL ENVIRONMENT" Foreground="{StaticResource MutedBrush}" FontSize="9" FontWeight="SemiBold" Margin="0,0,0,7"/>
+                            <TextBlock Text="●  Lean 4 runtime" Foreground="{StaticResource SuccessBrush}" FontSize="11" Margin="0,2"/>
+                            <TextBlock Text="●  Mathlib workspace" Foreground="{StaticResource SuccessBrush}" FontSize="11" Margin="0,2"/>
+                            <TextBlock Text="Demo only — not connected" Foreground="{StaticResource WarningBrush}" FontSize="9" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </DockPanel>
+            </Border>
+            <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Stretch" Background="Transparent"/>
+            <Grid Grid.Column="2">
+                <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition Height="*"/><RowDefinition Height="150"/></Grid.RowDefinitions>
+                <Border Grid.Row="0" Background="{StaticResource PanelBrush}" CornerRadius="8" Padding="10,0" Margin="0,0,0,8">
+                    <DockPanel VerticalAlignment="Center">
+                        <TextBlock Text="CODE" Foreground="{StaticResource MutedBrush}" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" Margin="2,0,12,0"/>
+                        <Border Background="{StaticResource PanelHoverBrush}" CornerRadius="5" Padding="12,7">
+                            <TextBlock x:Name="FileTab" Text="◇  Main.lean    ×" FontSize="11"/>
+                        </Border>
+                        <Button DockPanel.Dock="Right" Content="Save" Click="Save_Click" Padding="12,5"/>
+                        <TextBlock DockPanel.Dock="Right" Text="Classroom  /  Main.lean" Foreground="{StaticResource MutedBrush}" FontSize="10" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    </DockPanel>
+                </Border>
+                <Border Grid.Row="1" Background="{StaticResource EditorBrush}" CornerRadius="8" Padding="0">
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="32"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <TextBlock Text="  Main.lean    ›    Classroom    ›    simple_arithmetic" Foreground="{StaticResource MutedBrush}" FontSize="10" VerticalAlignment="Center"/>
+                        <Grid Grid.Row="1">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="48"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <TextBox x:Name="LineNumbers" IsReadOnly="True" Text="1&#10;2&#10;3&#10;4&#10;5&#10;6&#10;7&#10;8&#10;9&#10;10&#10;11&#10;12" Background="{StaticResource EditorBrush}" Foreground="#53647B" BorderThickness="0" FontFamily="Cascadia Code" FontSize="13" TextAlignment="Right" Padding="10,12" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Hidden"/>
+                            <TextBox x:Name="CodeEditor" Grid.Column="1" AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap" Background="{StaticResource EditorBrush}" Foreground="{StaticResource TextBrush}" CaretBrush="White" SelectionBrush="#315D91" BorderThickness="0" FontFamily="Cascadia Code" FontSize="13" Padding="12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextChanged="CodeEditor_TextChanged"/>
+                        </Grid>
+                    </Grid>
+                </Border>
+                <Border Grid.Row="2" Background="{StaticResource PanelBrush}" CornerRadius="8" Padding="12" Margin="0,8,0,0">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                            <TextBlock Text="OUTPUT" Foreground="{StaticResource MutedBrush}" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <Button Content="Clear" Click="ClearOutput_Click" Padding="8,3" Margin="10,0,0,0"/>
+                        </StackPanel>
+                        <TextBox x:Name="OutputBox" IsReadOnly="True" TextWrapping="Wrap" Background="{StaticResource PanelBrush}" Foreground="{StaticResource MutedBrush}" BorderThickness="0" FontFamily="Cascadia Code" FontSize="11" VerticalScrollBarVisibility="Auto"/>
+                    </DockPanel>
+                </Border>
+            </Grid>
+            <GridSplitter Grid.Column="3" Width="8" HorizontalAlignment="Stretch" Background="Transparent"/>
+            <ScrollViewer Grid.Column="4" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Border Background="{StaticResource PanelBrush}" CornerRadius="8" Padding="13" Margin="0,0,0,8">
+                        <DockPanel>
+                            <TextBlock Text="PROOF INSPECTOR" Foreground="{StaticResource MutedBrush}" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock Text="•••" Foreground="{StaticResource MutedBrush}" DockPanel.Dock="Right"/>
+                        </DockPanel>
+                    </Border>
+                    <Border Background="{StaticResource PanelBrush}" CornerRadius="8" Padding="13" Margin="0,0,0,8">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock Text="Proof status" FontWeight="SemiBold"/>
+                                <Border Background="#173D35" CornerRadius="10" Padding="9,4" DockPanel.Dock="Right">
+                                    <TextBlock Text="PASSED" Foreground="{StaticResource SuccessBrush}" FontSize="9" FontWeight="Bold"/>
+                                </Border>
+                            </DockPanel>
+                            <TextBlock Text="All visible declarations are complete." Foreground="{StaticResource MutedBrush}" FontSize="10" Margin="0,9,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Background="{StaticResource PanelBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="VERIFICATION SUMMARY" Foreground="{StaticResource MutedBrush}" FontSize="9" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                            <UniformGrid Columns="3">
+                                <Border Background="{StaticResource PanelAltBrush}" CornerRadius="6" Margin="2" Padding="7">
+                                    <StackPanel><TextBlock Text="03" Foreground="{StaticResource AccentBrush}" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center"/><TextBlock Text="Theorems" Foreground="{StaticResource MutedBrush}" FontSize="9" HorizontalAlignment="Center"/></StackPanel>
+                                </Border>
+                                <Border Background="{StaticResource PanelAltBrush}" CornerRadius="6" Margin="2" Padding="7">
+                                    <StackPanel><TextBlock Text="03" Foreground="{StaticResource SuccessBrush}" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center"/><TextBlock Text="Checked" Foreground="{StaticResource MutedBrush}" FontSize="9" HorizontalAlignment="Center"/></StackPanel>
+                                </Border>
+                                <Border Background="{StaticResource PanelAltBrush}" CornerRadius="6" Margin="2" Padding="7">
+                                    <StackPanel><TextBlock Text="0" Foreground="{StaticResource WarningBrush}" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center"/><TextBlock Text="Warnings" Foreground="{StaticResource MutedBrush}" FontSize="9" HorizontalAlignment="Center"/></StackPanel>
+                                </Border>
+                            </UniformGrid>
+                        </StackPanel>
+                    </Border>
+                    <Border Background="{StaticResource PanelBrush}" CornerRadius="8" Padding="13" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="CURRENT GOAL" Foreground="{StaticResource MutedBrush}" FontSize="9" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                            <TextBlock Text="simple_arithmetic" FontWeight="SemiBold"/>
+                            <TextBlock Text="1 + 1 = 2" Foreground="{StaticResource AccentBrush}" FontFamily="Cascadia Code" Margin="0,6,0,8"/>
+                            <TextBlock Text="✓  No goals remaining" Foreground="{StaticResource SuccessBrush}" FontSize="10"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Background="{StaticResource PanelBrush}" CornerRadius="8" Padding="13" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="AXIOM DEPENDENCIES" Foreground="{StaticResource MutedBrush}" FontSize="9" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                            <DockPanel Margin="0,3"><TextBlock Text="◇  propext" FontSize="11"/><TextBlock Text="standard" Foreground="{StaticResource SuccessBrush}" FontSize="9" DockPanel.Dock="Right"/></DockPanel>
+                            <DockPanel Margin="0,3"><TextBlock Text="◇  Classical.choice" FontSize="11"/><TextBlock Text="standard" Foreground="{StaticResource SuccessBrush}" FontSize="9" DockPanel.Dock="Right"/></DockPanel>
+                            <DockPanel Margin="0,3"><TextBlock Text="◇  Quot.sound" FontSize="11"/><TextBlock Text="standard" Foreground="{StaticResource SuccessBrush}" FontSize="9" DockPanel.Dock="Right"/></DockPanel>
+                            <TextBlock Text="Illustrative data only" Foreground="{StaticResource WarningBrush}" FontSize="9" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Background="{StaticResource PanelBrush}" CornerRadius="8" Padding="13" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="DIAGNOSTICS" Foreground="{StaticResource MutedBrush}" FontSize="9" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                            <TextBlock Text="✓  No errors reported" Foreground="{StaticResource SuccessBrush}" FontSize="10"/>
+                        </StackPanel>
+                    </Border>
+                    <Button Content="▶   Verify proof  ·  F5" Style="{StaticResource AccentButton}" Click="Verify_Click" Padding="12,11"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+        <Border Grid.Row="2" Background="{StaticResource PanelAltBrush}" CornerRadius="6" Padding="10,0">
+            <DockPanel VerticalAlignment="Center">
+                <TextBlock Text="●  UI PREVIEW" Foreground="{StaticResource WarningBrush}" FontSize="9" VerticalAlignment="Center"/>
+                <TextBlock Text="  Lean 4  |  Mathlib  |  Local workspace" Foreground="{StaticResource MutedBrush}" FontSize="9" VerticalAlignment="Center"/>
+                <TextBlock x:Name="CursorStatus" Text="Ln 1  ·  Col 1" Foreground="{StaticResource MutedBrush}" FontSize="9" DockPanel.Dock="Right" VerticalAlignment="Center"/>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>
