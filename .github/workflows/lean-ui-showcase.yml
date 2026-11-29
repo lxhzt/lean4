@@ -1,0 +1,29 @@
+name: Lean UI Showcase - Windows
+on:
+  push:
+    branches: [local-ide-v4-ui]
+    paths:
+      - 'ui-showcase/**'
+      - '.github/workflows/lean-ui-showcase.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Publish standalone UI executable
+        shell: pwsh
+        run: |
+          dotnet publish .\ui-showcase\LeanUIShowcase.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o .\publish
+      - name: Upload UI showcase
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lean-UI-Showcase-Windows-x64
+          path: publish/LeanUIShowcase.exe
+          if-no-files-found: error
